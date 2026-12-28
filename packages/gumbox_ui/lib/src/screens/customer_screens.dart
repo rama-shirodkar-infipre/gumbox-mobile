@@ -109,8 +109,10 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
         const SizedBox(height: 14),
         // Services title + search input
         Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             const Expanded(
+              flex: 2,
               child: Text(
                 'Services',
                 style: TextStyle(
@@ -122,12 +124,34 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
             ),
             const SizedBox(width: 10),
             Expanded(
+              flex: 3,
               child: TextField(
                 controller: _searchCtrl,
-                onChanged: store.setSearchQuery,
-                decoration: const InputDecoration(
+                onChanged: (v) {
+                  setState(() {});
+                  store.setSearchQuery(v);
+                },
+                decoration: InputDecoration(
                   hintText: 'Search services',
-                  prefixIcon: Icon(Icons.search, size: 18, color: GumboxColors.muted),
+                  prefixIcon: const Icon(
+                    Icons.search,
+                    size: 18,
+                    color: GumboxColors.muted,
+                  ),
+                  suffixIcon: _searchCtrl.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(
+                            Icons.close,
+                            size: 18,
+                            color: GumboxColors.muted,
+                          ),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() {});
+                            store.setSearchQuery('');
+                          },
+                        )
+                      : null,
                 ),
               ),
             ),
@@ -170,15 +194,60 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
               },
               style: TextButton.styleFrom(
                 foregroundColor: GumboxColors.leaf,
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 textStyle: const TextStyle(fontWeight: FontWeight.w700),
               ),
               child: const Text('See all'),
             ),
           ],
         ),
+        if (store.selectedCategory != 'all') ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: ActionChip(
+              avatar: const Icon(Icons.close, size: 14, color: GumboxColors.leaf),
+              label: Text(
+                'Clear: ${store.selectedCategory}',
+                style: const TextStyle(
+                  color: GumboxColors.leaf,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              backgroundColor: GumboxColors.pillBg,
+              side: BorderSide.none,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(99),
+              ),
+              onPressed: () => store.showAllServices(),
+            ),
+          ),
+        ],
         const SizedBox(height: 6),
-        if (shown.isEmpty)
-          const GumboxEmpty('No services match your search.')
+        if (!store.catalogueLoaded && store.isLoading)
+          const GumboxSkeletonList(count: 3, height: 74)
+        else if (shown.isEmpty)
+          GumboxEmpty(
+            'Try another search term or pull down to refresh from the server.',
+            icon: 'grid',
+            title: 'No matching services',
+            action: store.selectedCategory != 'all' ||
+                    store.searchQuery.isNotEmpty
+                ? GumboxButton(
+                    label: 'Show all services',
+                    variant: GumboxButtonVariant.secondary,
+                    compact: true,
+                    onPressed: () {
+                      _searchCtrl.clear();
+                      setState(() {});
+                      store.showAllServices();
+                    },
+                  )
+                : null,
+          )
         else ...[
           for (final s in shown) ...[
             _ServiceRowCard(
@@ -200,15 +269,13 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
             const SizedBox(height: 7),
           ],
           if (filtered.length > store.serviceLimit)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: GumboxButton(
-                  label: 'Show more services',
-                  variant: GumboxButtonVariant.secondary,
-                  onPressed: store.loadMoreServices,
-                ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: GumboxButton(
+                label: 'Show more services',
+                variant: GumboxButtonVariant.secondary,
+                fullWidth: true,
+                onPressed: store.loadMoreServices,
               ),
             ),
         ],
@@ -288,14 +355,15 @@ class _ServiceRowCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final regularRate = service.ratesFor(cityName)?.$1;
     return GumboxPanel(
-      padding: const EdgeInsets.all(12),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final stack = constraints.maxWidth < 390;
-          final info = Row(
+      padding: const EdgeInsets.all(13),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              GumboxTileIcon(service.code, size: 34, iconSize: 18),
-              const SizedBox(width: 9),
+              GumboxTileIcon(service.code, size: 38, iconSize: 19),
+              const SizedBox(width: 11),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -334,47 +402,33 @@ class _ServiceRowCard extends StatelessWidget {
                 ),
               ),
             ],
-          );
-
-          final buttons = Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            alignment: WrapAlignment.end,
+          ),
+          const SizedBox(height: 11),
+          Row(
             children: [
-              if (service.allowImmediate)
-                GumboxButton(
-                  label: 'Book now',
-                  compact: true,
-                  onPressed: onBookNow,
+              if (service.allowImmediate) ...[
+                Expanded(
+                  child: GumboxButton(
+                    label: 'Book now',
+                    compact: true,
+                    fullWidth: true,
+                    onPressed: onBookNow,
+                  ),
                 ),
-              GumboxButton(
-                label: 'Book for later',
-                variant: GumboxButtonVariant.secondary,
-                compact: true,
-                onPressed: onBookLater,
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: GumboxButton(
+                  label: 'Book for later',
+                  variant: GumboxButtonVariant.secondary,
+                  compact: true,
+                  fullWidth: true,
+                  onPressed: onBookLater,
+                ),
               ),
             ],
-          );
-
-          if (stack) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                info,
-                const SizedBox(height: 8),
-                Align(alignment: Alignment.centerRight, child: buttons),
-              ],
-            );
-          }
-
-          return Row(
-            children: [
-              Expanded(child: info),
-              const SizedBox(width: 8),
-              buttons,
-            ],
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -398,29 +452,28 @@ class CustomerBookingsScreen extends StatelessWidget {
           title: 'My bookings',
           subtitle: 'Track confirmed visits and payments.',
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: 220,
-            child: GumboxField(
-              label: 'Show bookings',
-              child: GumboxDropdown<String>(
-                value: store.bookingStatusFilter,
-                items: const [
-                  DropdownMenuItem(value: 'active', child: Text('Upcoming & active')),
-                  DropdownMenuItem(value: 'past', child: Text('Past visits')),
-                  DropdownMenuItem(value: 'all', child: Text('All bookings')),
-                ],
-                onChanged: (v) {
-                  if (v != null) store.setBookingStatusFilter(v);
-                },
-              ),
-            ),
-          ),
+        GumboxSegmentedControl<String>(
+          value: store.bookingStatusFilter,
+          options: const [
+            ('active', 'Upcoming'),
+            ('past', 'Past visits'),
+            ('all', 'All'),
+          ],
+          onChanged: store.setBookingStatusFilter,
         ),
         const SizedBox(height: 12),
         if (shown.isEmpty)
-          const GumboxEmpty('No bookings in this view.')
+          GumboxEmpty(
+            'Confirmed visits and past bookings will appear here.',
+            icon: 'jobs',
+            title: 'No bookings in this view',
+            action: GumboxButton(
+              label: 'Browse services',
+              variant: GumboxButtonVariant.secondary,
+              compact: true,
+              onPressed: () => store.setTab(0),
+            ),
+          )
         else ...[
           for (final b in shown) ...[
             GumboxBookingCard(
@@ -434,11 +487,12 @@ class CustomerBookingsScreen extends StatelessWidget {
             const SizedBox(height: 8),
           ],
           if (filtered.length > store.bookingLimit)
-            Align(
-              alignment: Alignment.centerLeft,
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
               child: GumboxButton(
                 label: 'Show more bookings',
                 variant: GumboxButtonVariant.secondary,
+                fullWidth: true,
                 onPressed: store.loadMoreBookings,
               ),
             ),

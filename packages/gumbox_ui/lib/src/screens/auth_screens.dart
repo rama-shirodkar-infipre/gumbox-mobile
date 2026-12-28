@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../api_client.dart';
 import '../store.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -16,7 +15,6 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _email;
   late final TextEditingController _passcode;
-  late final TextEditingController _apiUrl;
   bool _obscure = true;
 
   @override
@@ -27,19 +25,16 @@ class _LoginScreenState extends State<LoginScreen> {
         : 'vedcustomer@gmail.com';
     _email = TextEditingController(text: defaultEmail);
     _passcode = TextEditingController(text: 'Admin@123');
-    _apiUrl = TextEditingController(text: widget.store.api.baseUrl);
   }
 
   @override
   void dispose() {
     _email.dispose();
     _passcode.dispose();
-    _apiUrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    widget.store.api.updateBaseUrl(_apiUrl.text);
     await widget.store.signIn(
       email: _email.text,
       password: _passcode.text,
@@ -108,34 +103,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: GumboxField(
-                      label: 'API base URL',
-                      child: TextField(
-                        controller: _apiUrl,
-                        keyboardType: TextInputType.url,
-                        autocorrect: false,
-                        decoration: const InputDecoration(
-                          hintText: GumboxApiClient.defaultHost,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  GumboxButton(
-                    label: 'Test',
-                    variant: GumboxButtonVariant.secondary,
-                    onPressed: () {
-                      widget.store.api.updateBaseUrl(_apiUrl.text);
-                      widget.store.checkApiHealth();
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
               GumboxField(
                 label: 'Email address',
                 child: TextField(
@@ -167,7 +134,8 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 16),
               GumboxButton(
-                label: widget.store.isLoading ? 'Signing in…' : 'Sign in',
+                label: 'Sign in',
+                isLoading: widget.store.isLoading,
                 fullWidth: true,
                 onPressed: widget.store.isLoading ? null : _submit,
               ),
@@ -208,6 +176,7 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   String? _cityName;
+  bool _acceptedTerms = false;
 
   @override
   void dispose() {
@@ -220,6 +189,10 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (!_acceptedTerms) {
+      widget.store.showNotice('Please accept the Terms & Privacy Policy.');
+      return;
+    }
     final cityNames = widget.store.cities.map((c) => c.name).toList();
     final chosenCity = _cityName ?? (cityNames.isNotEmpty ? cityNames.first : '');
     if (chosenCity.isEmpty) {
@@ -305,21 +278,47 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
                 onChanged: (v) => setState(() => _cityName = v),
               ),
             ),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                GumboxButton(
-                  label: widget.store.isLoading ? 'Creating…' : 'Create account',
-                  onPressed: widget.store.isLoading ? null : _submit,
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () => setState(() => _acceptedTerms = !_acceptedTerms),
+              borderRadius: BorderRadius.circular(8),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Checkbox(
+                        value: _acceptedTerms,
+                        onChanged: (v) =>
+                            setState(() => _acceptedTerms = v ?? false),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'I agree to the Gumbox Terms of Service and Privacy Policy.',
+                        style: TextStyle(fontSize: 13.5, color: GumboxColors.ink),
+                      ),
+                    ),
+                  ],
                 ),
-                GumboxButton(
-                  label: 'Back to sign in',
-                  variant: GumboxButtonVariant.secondary,
-                  onPressed: widget.store.closeCustomerRegister,
-                ),
-              ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            GumboxButton(
+              label: 'Create account',
+              isLoading: widget.store.isLoading,
+              fullWidth: true,
+              onPressed: widget.store.isLoading ? null : _submit,
+            ),
+            const SizedBox(height: 10),
+            GumboxButton(
+              label: 'Back to sign in',
+              variant: GumboxButtonVariant.secondary,
+              fullWidth: true,
+              onPressed: widget.store.closeCustomerRegister,
             ),
           ],
         ),

@@ -15,12 +15,16 @@ extension GumboxStoreVendor on GumboxStore {
       return;
     }
     try {
-      final order = await api.createSubscriptionOrder(planPriceId: plan.id);
+      final order = await api.createSubscriptionOrder(
+        planPriceId: plan.id,
+        idempotencyKey: _uuidV4(),
+      );
       final checkout = await api.createPaymentCheckout(
         purpose: 'SUBSCRIPTION',
         targetId: order['order_id'].toString(),
         gateway: gateway.toUpperCase(),
         method: method.toUpperCase().replaceAll(' ', '_'),
+        idempotencyKey: _uuidV4(),
       );
       await api.mockCapturePayment(checkout['attempt_id'].toString());
       await refreshSubscriptions();
@@ -123,6 +127,7 @@ extension GumboxStoreVendor on GumboxStore {
     required int termMonths,
     required String gateway,
     required String method,
+    bool acknowledgeImmediateTierChange = false,
   }) async {
     final v = activeVendor;
     if (v == null) return;
@@ -139,12 +144,15 @@ extension GumboxStoreVendor on GumboxStore {
       final order = await api.createSubscriptionOrder(
         planPriceId: plan.id,
         vendorId: v.id,
+        acknowledgeImmediateTierChange: acknowledgeImmediateTierChange,
+        idempotencyKey: _uuidV4(),
       );
       final checkout = await api.createPaymentCheckout(
         purpose: 'SUBSCRIPTION',
         targetId: order['order_id'].toString(),
         gateway: gateway.toUpperCase(),
         method: method.toUpperCase().replaceAll(' ', '_'),
+        idempotencyKey: _uuidV4(),
       );
       await api.mockCapturePayment(checkout['attempt_id'].toString());
       await refreshSubscriptions();
@@ -152,6 +160,10 @@ extension GumboxStoreVendor on GumboxStore {
     } on GumboxApiException catch (e) {
       showNotice(e.message);
     }
+  }
+
+  Future<bool> saveVendorDraft({required VendorProfile profile}) async {
+    return submitVendorRegistration(profile: profile, isEditing: true);
   }
 
   Future<bool> submitVendorRegistration({

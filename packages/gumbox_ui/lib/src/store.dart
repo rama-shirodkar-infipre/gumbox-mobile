@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'api_client.dart';
 import 'copy.dart';
 import 'models.dart';
+import 'token_storage.dart';
 
 part 'store_auth.dart';
 part 'store_bookings.dart';
@@ -14,14 +15,21 @@ class GumboxStore extends ChangeNotifier {
   GumboxStore({
     required this.isVendor,
     GumboxApiClient? apiClient,
-  }) : api = apiClient ?? GumboxApiClient();
+    GumboxTokenStorage? tokenStorage,
+  })  : api = apiClient ?? GumboxApiClient(),
+        _tokenStorage = tokenStorage ?? GumboxTokenStorage(isVendor: isVendor) {
+    api.onUnauthorized = handleUnauthorized;
+  }
 
   final bool isVendor;
   final GumboxApiClient api;
+  final GumboxTokenStorage _tokenStorage;
 
   bool isAuthenticated = false;
   bool isLoading = false;
+  bool isRestoringSession = false;
   bool catalogueLoaded = false;
+  String? lastError;
   String? noticeMessage;
   Timer? _noticeTimer;
 
@@ -281,6 +289,35 @@ class GumboxStore extends ChangeNotifier {
       await refreshVendorWorkspace();
       await refreshBookings();
     }
+  }
+
+  /// Handles Android hardware back navigation. Returns true if consumed internally.
+  bool handleBackNavigation() {
+    if (showCustomerRegister) {
+      closeCustomerRegister();
+      return true;
+    }
+    if (showVendorRegister) {
+      closeVendorRegister();
+      return true;
+    }
+    if (!isAuthenticated) {
+      return false;
+    }
+    if (isVendor && vendorSubPage != null) {
+      openVendorSubPage(null);
+      return true;
+    }
+    if (tabIndex != 0) {
+      setTab(0);
+      return true;
+    }
+    return false;
+  }
+
+  void clearError() {
+    lastError = null;
+    notifyListeners();
   }
 
   void _emit() => notifyListeners();

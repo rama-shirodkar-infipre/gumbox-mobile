@@ -116,9 +116,15 @@ void showBookingDetailSheet(
             GumboxButton(
               label: 'On the way',
               variant: GumboxButtonVariant.secondary,
-              onPressed: () async {
+              onPressed: () {
                 Navigator.of(ctx).pop();
-                await store.transitionJob(booking, 'EN_ROUTE');
+                showTransitionNoteSheet(
+                  context,
+                  store: store,
+                  booking: booking,
+                  targetStatus: 'EN_ROUTE',
+                  title: 'Mark on the way',
+                );
               },
             ),
           );
@@ -158,9 +164,15 @@ void showBookingDetailSheet(
             actions.add(
               GumboxButton(
                 label: 'Complete service',
-                onPressed: () async {
+                onPressed: () {
                   Navigator.of(ctx).pop();
-                  await store.transitionJob(booking, 'COMPLETED');
+                  showTransitionNoteSheet(
+                    context,
+                    store: store,
+                    booking: booking,
+                    targetStatus: 'COMPLETED',
+                    title: 'Complete service',
+                  );
                 },
               ),
             );
@@ -184,6 +196,8 @@ void showBookingDetailSheet(
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          GumboxStatusStepper(status: booking.status),
           const SizedBox(height: 10),
           GumboxKeyValueList(rows: kvRows),
           if (booking.extra != null) ...[
@@ -214,21 +228,45 @@ void showBookingDetailSheet(
           ],
           if (actions.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Wrap(spacing: 8, runSpacing: 8, children: actions),
+            if (actions.length == 1)
+              SizedBox(width: double.infinity, child: actions.first)
+            else if (actions.length == 2)
+              Row(
+                children: [
+                  Expanded(child: actions[0]),
+                  const SizedBox(width: 8),
+                  Expanded(child: actions[1]),
+                ],
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: actions[0]),
+                      const SizedBox(width: 8),
+                      Expanded(child: actions[1]),
+                    ],
+                  ),
+                  for (var i = 2; i < actions.length; i++) ...[
+                    const SizedBox(height: 8),
+                    SizedBox(width: double.infinity, child: actions[i]),
+                  ],
+                ],
+              ),
           ],
           if (booking.paymentReference != null &&
               booking.paymentReference!.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: GumboxButton(
-                label: 'Refresh payment status',
-                variant: GumboxButtonVariant.secondary,
-                compact: true,
-                onPressed: () => store.refreshPaymentStatus(
-                  booking.paymentReference!,
-                  booking,
-                ),
+            const SizedBox(height: 8),
+            GumboxButton(
+              label: 'Refresh payment status',
+              variant: GumboxButtonVariant.secondary,
+              compact: true,
+              fullWidth: true,
+              onPressed: () => store.refreshPaymentStatus(
+                booking.paymentReference!,
+                booking,
               ),
             ),
           ],
@@ -268,18 +306,82 @@ void showCancelBookingSheet(
     builder: (ctx) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (booking.paid && !booking.refunded) ...[
+          Container(
+            padding: const EdgeInsets.all(11),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: GumboxColors.pillWarmBg,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              'You paid ${GumboxCopy.formatRupee(booking.totalInr)}. Cancelling will release your slot and submit a refund request for finance review.',
+              style: const TextStyle(
+                color: GumboxColors.pillWarmInk,
+                fontSize: 13.5,
+                height: 1.4,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
         GumboxField(
           label: 'Cancellation reason',
-          child: TextField(controller: reason),
+          child: TextField(controller: reason, maxLength: 140),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         GumboxButton(
           label: 'Confirm cancellation',
+          variant: GumboxButtonVariant.danger,
+          fullWidth: true,
           onPressed: () async {
             final text = reason.text.trim();
-            if (text.isEmpty) return;
+            if (text.length < 5) {
+              store.showNotice('Enter a brief cancellation reason (min 5 chars).');
+              return;
+            }
             Navigator.of(ctx).pop();
             await store.cancelBooking(booking, text);
+          },
+        ),
+      ],
+    ),
+  );
+}
+
+void showTransitionNoteSheet(
+  BuildContext context, {
+  required GumboxStore store,
+  required BookingRecord booking,
+  required String targetStatus,
+  required String title,
+}) {
+  final noteCtrl = TextEditingController();
+  showGumboxSheet<void>(
+    context,
+    title: title,
+    builder: (ctx) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        GumboxField(
+          label: 'Optional note (up to 500 chars)',
+          child: TextField(
+            controller: noteCtrl,
+            maxLines: 3,
+            maxLength: 500,
+          ),
+        ),
+        const SizedBox(height: 12),
+        GumboxButton(
+          label: title,
+          fullWidth: true,
+          onPressed: () async {
+            Navigator.of(ctx).pop();
+            await store.transitionJob(
+              booking,
+              targetStatus,
+              note: noteCtrl.text.trim(),
+            );
           },
         ),
       ],
@@ -367,6 +469,7 @@ void showRequestExtraSheet(
   required BookingRecord booking,
 }) {
   final amount = TextEditingController();
+  final notesCtrl = TextEditingController();
   String reason = 'PART';
   showGumboxSheet<void>(
     context,
@@ -395,9 +498,19 @@ void showRequestExtraSheet(
               },
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          GumboxField(
+            label: 'Notes (optional)',
+            child: TextField(
+              controller: notesCtrl,
+              maxLines: 2,
+              maxLength: 220,
+            ),
+          ),
+          const SizedBox(height: 12),
           GumboxButton(
             label: 'Send for customer approval',
+            fullWidth: true,
             onPressed: () async {
               final value = int.tryParse(amount.text.trim()) ?? 0;
               if (value < 1) {
@@ -409,6 +522,7 @@ void showRequestExtraSheet(
                 booking: booking,
                 amountInr: value,
                 reasonCode: reason,
+                notes: notesCtrl.text.trim(),
               );
             },
           ),
@@ -477,28 +591,33 @@ void showExtraChargeReviewSheet(
             ],
           ),
           const SizedBox(height: 16),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          Row(
             children: [
-              GumboxButton(
-                label: 'Approve and pay',
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await store.payExtraCharge(
-                    booking: booking,
-                    gateway: gateway,
-                    method: method,
-                  );
-                },
+              Expanded(
+                child: GumboxButton(
+                  label: 'Decline charge',
+                  variant: GumboxButtonVariant.danger,
+                  fullWidth: true,
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await store.declineExtraCharge(booking);
+                  },
+                ),
               ),
-              GumboxButton(
-                label: 'Decline charge',
-                variant: GumboxButtonVariant.danger,
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await store.declineExtraCharge(booking);
-                },
+              const SizedBox(width: 8),
+              Expanded(
+                child: GumboxButton(
+                  label: 'Approve and pay',
+                  fullWidth: true,
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await store.payExtraCharge(
+                      booking: booking,
+                      gateway: gateway,
+                      method: method,
+                    );
+                  },
+                ),
               ),
             ],
           ),
@@ -514,6 +633,7 @@ void showRateServiceSheet(
   required BookingRecord booking,
 }) {
   int rating = 5;
+  final commentCtrl = TextEditingController();
   showGumboxSheet<void>(
     context,
     title: 'Rate your service',
@@ -537,12 +657,26 @@ void showRateServiceSheet(
               },
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          GumboxField(
+            label: 'Comment (optional)',
+            child: TextField(
+              controller: commentCtrl,
+              maxLines: 3,
+              maxLength: 500,
+            ),
+          ),
+          const SizedBox(height: 12),
           GumboxButton(
             label: 'Submit rating',
+            fullWidth: true,
             onPressed: () async {
               Navigator.of(ctx).pop();
-              await store.rateBooking(booking, rating);
+              await store.rateBooking(
+                booking,
+                rating,
+                comment: commentCtrl.text.trim(),
+              );
             },
           ),
         ],

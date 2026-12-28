@@ -301,13 +301,11 @@ class CustomerAccountScreen extends StatelessWidget {
                 onTap: () => _showChangePasswordSheet(context, store),
               ),
               const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: GumboxButton(
-                  label: 'Sign out',
-                  variant: GumboxButtonVariant.secondary,
-                  onPressed: store.signOut,
-                ),
+              GumboxButton(
+                label: 'Sign out',
+                variant: GumboxButtonVariant.secondary,
+                fullWidth: true,
+                onPressed: () => showSignOutDialog(context, store.signOut),
               ),
             ],
           ),
@@ -602,7 +600,17 @@ class _AccountLinkRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            GumboxIcon(icon, size: 20, color: GumboxColors.leaf),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: GumboxColors.soft,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Center(
+                child: GumboxIcon(icon, size: 18, color: GumboxColors.leaf),
+              ),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(

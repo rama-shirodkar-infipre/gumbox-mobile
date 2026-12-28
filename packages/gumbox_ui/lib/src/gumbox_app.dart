@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'copy.dart';
+import 'models.dart';
 import 'screens/auth_screens.dart';
+import 'screens/booking_sheets.dart';
 import 'screens/customer_screens.dart';
 import 'screens/vendor_registration_screen.dart';
 import 'screens/vendor_screens.dart';
@@ -24,12 +27,50 @@ class _GumboxAppState extends State<GumboxApp> {
   void initState() {
     super.initState();
     _store = GumboxStore(isVendor: widget.isVendor);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _store.restoreSession();
+    });
   }
 
   @override
   void dispose() {
     _store.dispose();
     super.dispose();
+  }
+
+  Future<void> _onRefresh() async {
+    if (!_store.isAuthenticated) {
+      await _store.loadPublicCatalogue();
+      return;
+    }
+    if (_store.isVendor) {
+      await _store.refreshVendorWorkspace();
+      await _store.refreshBookings();
+      await _store.refreshSubscriptions();
+    } else {
+      if (_store.tabIndex == 0) {
+        await _store.loadPublicCatalogue();
+      } else if (_store.tabIndex == 1) {
+        await _store.refreshBookings();
+      } else if (_store.tabIndex == 2) {
+        await _store.refreshSubscriptions();
+      } else {
+        await _store.refreshNotifications();
+      }
+    }
+  }
+
+  Future<void> _openNotification(BuildContext context, dynamic item) async {
+    final notif = item as NotificationItem;
+    if (notif.targetType == 'BOOKING' &&
+        notif.targetPublicId != null &&
+        notif.targetPublicId!.isNotEmpty) {
+      _store.setTab(1);
+      final booking = await _store.findOrFetchBooking(notif.targetPublicId!);
+      if (booking != null && context.mounted) {
+        showBookingDetailSheet(context, store: _store, booking: booking);
+      }
+    }
   }
 
   @override
@@ -42,96 +83,167 @@ class _GumboxAppState extends State<GumboxApp> {
       home: ListenableBuilder(
         listenable: _store,
         builder: (context, _) {
+          final reduceMotion = MediaQuery.disableAnimationsOf(context);
           final showNav = _store.isAuthenticated &&
               !_store.showCustomerRegister &&
               !_store.showVendorRegister;
+          final pageKey = ValueKey(
+            '${_store.isRestoringSession}-${_store.isAuthenticated}-${_store.showCustomerRegister}-${_store.showVendorRegister}-${_store.tabIndex}-${_store.vendorSubPage}',
+          );
 
-          return Scaffold(
-            backgroundColor: GumboxColors.outerBg,
-            body: Stack(
-              children: [
-                Positioned.fill(
-                  child: Column(
-                    children: [
-                      SafeArea(
-                        bottom: false,
-                        child: GumboxTopBar(
-                          roleLabel: isVendor ? 'Vendor app' : 'Customer app',
-                          unreadCount: _store.isAuthenticated
-                              ? _store.unreadNotificationCount
-                              : 0,
-                          onBrandTap: () {
-                            if (_store.isAuthenticated) {
-                              _store.setTab(0);
-                            }
-                          },
-                          onNotificationsTap: _store.isAuthenticated
-                              ? () => showNotificationsSheet(
-                                    context,
-                                    items: _store.notifications,
-                                    onMarkRead: (item) =>
-                                        _store.markNotificationRead(item),
-                                  )
-                              : null,
-                          onHelpTap: () => showHelpSheet(
-                            context,
-                            GumboxCopy.helpCopy[_store.currentHelpKey] ??
-                                GumboxCopy.helpCopy['landing']!,
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Center(
-                          child: Container(
-                            width: double.infinity,
-                            constraints: const BoxConstraints(maxWidth: 540),
-                            color: GumboxColors.paper,
-                            child: ListView(
-                              padding: EdgeInsets.fromLTRB(
-                                16,
-                                15,
-                                16,
-                                showNav ? 28 : 24,
-                              ),
-                              children: [
-                                _buildBody(),
-                              ],
+          return PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              final consumed = _store.handleBackNavigation();
+              if (!consumed) {
+                SystemNavigator.pop();
+              }
+            },
+            child: Scaffold(
+              backgroundColor: GumboxColors.outerBg,
+              body: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Column(
+                      children: [
+                        SafeArea(
+                          bottom: false,
+                          child: GumboxTopBar(
+                            roleLabel: isVendor ? 'Vendor app' : 'Customer app',
+                            unreadCount: _store.isAuthenticated
+                                ? _store.unreadNotificationCount
+                                : 0,
+                            onBrandTap: () {
+                              if (_store.isAuthenticated) {
+                                _store.setTab(0);
+                              }
+                            },
+                            onNotificationsTap: _store.isAuthenticated
+                                ? () => showNotificationsSheet(
+                                      context,
+                                      items: _store.notifications,
+                                      onMarkRead: (item) =>
+                                          _store.markNotificationRead(item),
+                                      onOpen: (item) =>
+                                          _openNotification(context, item),
+                                    )
+                                : null,
+                            onHelpTap: () => showHelpSheet(
+                              context,
+                              GumboxCopy.helpCopy[_store.currentHelpKey] ??
+                                  GumboxCopy.helpCopy['landing']!,
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        Expanded(
+                          child: Center(
+                            child: Container(
+                              width: double.infinity,
+                              constraints: const BoxConstraints(maxWidth: 540),
+                              color: GumboxColors.paper,
+                              child: RefreshIndicator(
+                                color: GumboxColors.leaf,
+                                backgroundColor: GumboxColors.white,
+                                onRefresh: _onRefresh,
+                                child: ListView(
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  padding: EdgeInsets.fromLTRB(
+                                    16,
+                                    15,
+                                    16,
+                                    showNav ? 28 : 24,
+                                  ),
+                                  children: [
+                                    if (_store.lastError != null)
+                                      GumboxErrorBanner(
+                                        message: _store.lastError!,
+                                        onRetry: () {
+                                          _store.clearError();
+                                          _onRefresh();
+                                        },
+                                        onDismiss: _store.clearError,
+                                      ),
+                                    AnimatedSwitcher(
+                                      duration: reduceMotion
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 180),
+                                      switchInCurve: Curves.easeOut,
+                                      transitionBuilder: (child, anim) =>
+                                          reduceMotion
+                                              ? child
+                                              : FadeTransition(
+                                                  opacity: anim,
+                                                  child: SlideTransition(
+                                                    position: Tween<Offset>(
+                                                      begin: const Offset(0, 0.02),
+                                                      end: Offset.zero,
+                                                    ).animate(anim),
+                                                    child: child,
+                                                  ),
+                                                ),
+                                      child: KeyedSubtree(
+                                        key: pageKey,
+                                        child: _buildBody(),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                if (_store.noticeMessage != null &&
-                    _store.noticeMessage!.isNotEmpty)
-                  Positioned(
+                  AnimatedPositioned(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
                     right: 14,
                     left: 14,
-                    bottom: showNav ? 14 : 24,
-                    child: GumboxNoticeBanner(message: _store.noticeMessage),
+                    bottom: (_store.noticeMessage != null &&
+                            _store.noticeMessage!.isNotEmpty)
+                        ? (showNav ? 14 : 24)
+                        : -80,
+                    child: AnimatedOpacity(
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      opacity: (_store.noticeMessage != null &&
+                              _store.noticeMessage!.isNotEmpty)
+                          ? 1
+                          : 0,
+                      child: IgnorePointer(
+                        ignoring: _store.noticeMessage == null ||
+                            _store.noticeMessage!.isEmpty,
+                        child: GumboxNoticeBanner(message: _store.noticeMessage),
+                      ),
+                    ),
                   ),
-              ],
+                ],
+              ),
+              bottomNavigationBar: showNav
+                  ? GumboxBottomNav(
+                      items: isVendor
+                          ? const [
+                              ('home', 'Overview'),
+                              ('jobs', 'Jobs'),
+                              ('clock', 'Availability'),
+                              ('grid', 'More'),
+                            ]
+                          : const [
+                              ('home', 'Explore'),
+                              ('jobs', 'Bookings'),
+                              ('star', 'Membership'),
+                              ('people', 'Account'),
+                            ],
+                      selectedIndex: _store.tabIndex,
+                      onSelect: _store.setTab,
+                    )
+                  : null,
             ),
-            bottomNavigationBar: showNav
-                ? GumboxBottomNav(
-                    items: isVendor
-                        ? const [
-                            ('home', 'Overview'),
-                            ('jobs', 'Jobs'),
-                            ('clock', 'Availability'),
-                            ('grid', 'More'),
-                          ]
-                        : const [
-                            ('home', 'Explore'),
-                            ('jobs', 'Bookings'),
-                            ('star', 'Membership'),
-                            ('people', 'Account'),
-                          ],
-                    selectedIndex: _store.tabIndex,
-                    onSelect: _store.setTab,
-                  )
-                : null,
           );
         },
       ),
@@ -139,6 +251,14 @@ class _GumboxAppState extends State<GumboxApp> {
   }
 
   Widget _buildBody() {
+    if (_store.isRestoringSession) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 80),
+        child: Center(
+          child: CircularProgressIndicator(color: GumboxColors.leaf),
+        ),
+      );
+    }
     if (_store.showCustomerRegister) {
       return CustomerRegisterScreen(store: _store);
     }

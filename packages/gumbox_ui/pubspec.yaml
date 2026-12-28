@@ -1,6 +1,6 @@
 name: gumbox_ui
 description: Shared Gumbox visual components, API client, and screens.
-version: 0.2.0
+version: 0.3.0
 publish_to: none
 
 environment:
@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.2
+  flutter_secure_storage: ^9.2.4
+  file_picker: ^8.1.7
 
 dev_dependencies:
   flutter_test:

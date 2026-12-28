@@ -147,6 +147,7 @@ class VendorSubscriptionsScreen extends StatelessWidget {
     int termMonths = 1;
     String gateway = 'Razorpay';
     String method = 'UPI';
+    bool acknowledgeTierChange = false;
 
     showGumboxSheet<void>(
       context,
@@ -162,6 +163,7 @@ class VendorSubscriptionsScreen extends StatelessWidget {
               ? vendor.subscriptionEnd!
               : DateTime.now();
           final end = DateTime(base.year, base.month + termMonths, base.day);
+          final switchingTier = vendor.hasActiveSubscription && tier != vendor.tier;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -245,6 +247,19 @@ class VendorSubscriptionsScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              if (switchingTier) ...[
+                const SizedBox(height: 10),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: acknowledgeTierChange,
+                  onChanged: (v) =>
+                      setState(() => acknowledgeTierChange = v ?? false),
+                  title: const Text(
+                    'I understand changing tier starts a new term immediately.',
+                    style: TextStyle(fontSize: 13.5),
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               Text(
                 amount == null
@@ -259,7 +274,9 @@ class VendorSubscriptionsScreen extends StatelessWidget {
               const SizedBox(height: 14),
               GumboxButton(
                 label: 'Pay now',
-                onPressed: amount == null
+                fullWidth: true,
+                onPressed: (amount == null ||
+                        (switchingTier && !acknowledgeTierChange))
                     ? null
                     : () async {
                         Navigator.of(ctx).pop();
@@ -268,6 +285,7 @@ class VendorSubscriptionsScreen extends StatelessWidget {
                           termMonths: termMonths,
                           gateway: gateway,
                           method: method,
+                          acknowledgeImmediateTierChange: switchingTier,
                         );
                       },
               ),
@@ -368,7 +386,47 @@ class VendorApplicationScreen extends StatelessWidget {
                           label: 'Preview',
                           variant: GumboxButtonVariant.secondary,
                           compact: true,
-                          onPressed: () => store.previewVendorDocument(doc),
+                          onPressed: () async {
+                            final bytes =
+                                await store.previewVendorDocument(doc);
+                            if (bytes == null || !context.mounted) return;
+                            final isImage = RegExp(
+                              r'\.(png|jpe?g)$',
+                              caseSensitive: false,
+                            ).hasMatch(doc.fileName);
+                            showGumboxSheet<void>(
+                              context,
+                              title: GumboxCopy.documentTypes[doc.kind] ??
+                                  doc.kind,
+                              builder: (_) => Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(
+                                    '${doc.fileName} · ${(bytes.length / 1024).toStringAsFixed(1)} KB · ${doc.scanStatus}',
+                                    style: const TextStyle(
+                                      color: GumboxColors.muted,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  if (isImage)
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Image.memory(
+                                        Uint8List.fromList(bytes),
+                                        fit: BoxFit.contain,
+                                      ),
+                                    )
+                                  else
+                                    const GumboxEmpty(
+                                      'PDF downloaded securely. Use a device PDF viewer to inspect pages.',
+                                      icon: 'jobs',
+                                      title: 'PDF Ready',
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),

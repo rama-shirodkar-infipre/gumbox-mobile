@@ -60,11 +60,20 @@ class GumboxColors {
   static const defaultTile = Color(0xFFEAF1E4);
   static const tileInk = Color(0xFF29463B);
 
-  // Shadow matching CSS: 0 10px 34px #20362a0b
+  // Subtle interaction tints & drag handle
+  static const pressedSurface = Color(0xFFEEF3E8);
+  static const disabledSurface = Color(0xFFECEFE8);
+  static const dragHandle = Color(0xFFD0D8CB);
+  static const shimmerBase = Color(0xFFEDF2E7);
+  static const shimmerHighlight = Color(0xFFE2E9DC);
+  static const onlineDot = Color(0xFF4ADE80);
+  static const accentWarmBorder = Color(0xFFC98A2C);
+
+  // Refined soft ambient shadow keeping approved aesthetic
   static const cardShadow = BoxShadow(
-    color: Color(0x0B20362A),
-    blurRadius: 34,
-    offset: Offset(0, 10),
+    color: Color(0x0D173F32),
+    blurRadius: 20,
+    offset: Offset(0, 6),
   );
 
   // Bottom nav shadow matching CSS: 0 -6px 24px #243d3010
@@ -109,7 +118,10 @@ ThemeData buildGumboxTheme() {
     textTheme: base.textTheme.apply(
       bodyColor: GumboxColors.ink,
       displayColor: GumboxColors.ink,
+      fontFamilyFallback: const ['Inter', 'Segoe UI', 'Roboto', 'Arial'],
     ),
+    splashColor: GumboxColors.pressedSurface,
+    highlightColor: GumboxColors.pressedSurface.withValues(alpha: 0.6),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: GumboxColors.white,

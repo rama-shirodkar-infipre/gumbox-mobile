@@ -634,3 +634,52 @@ class VendorEarningRow {
         settlementStatus: json['settlement_status']?.toString(),
       );
 }
+
+class BookingQuote {
+  BookingQuote({
+    required this.quoteToken,
+    required this.expiresAt,
+    required this.vendorId,
+    required this.vendorName,
+    required this.slotStart,
+    required this.baseInr,
+    required this.discountInr,
+    required this.totalInr,
+    required this.payeeMode,
+  });
+
+  final String quoteToken;
+  final DateTime expiresAt;
+  final String vendorId;
+  final String vendorName;
+  final DateTime slotStart;
+  final int baseInr;
+  final int discountInr;
+  final int totalInr;
+  final String payeeMode;
+
+  bool get isExpired => DateTime.now().isAfter(expiresAt);
+
+  int get secondsRemaining {
+    final diff = expiresAt.difference(DateTime.now()).inSeconds;
+    return diff > 0 ? diff : 0;
+  }
+
+  String get payeeLabel => payeeMode.toUpperCase() == 'DIRECT'
+      ? 'Direct to vendor (0% commission)'
+      : 'Gumbox';
+
+  factory BookingQuote.fromJson(Map<String, dynamic> json) => BookingQuote(
+        quoteToken: (json['quote_token'] ?? '').toString(),
+        expiresAt: DateTime.tryParse((json['expires_at'] ?? '').toString()) ??
+            DateTime.now().add(const Duration(minutes: 2)),
+        vendorId: (json['vendor_id'] ?? '').toString(),
+        vendorName: (json['vendor_name'] ?? 'Assigned vendor').toString(),
+        slotStart: DateTime.tryParse((json['slot_start'] ?? '').toString()) ??
+            DateTime.now(),
+        baseInr: (((json['base_minor'] as num?) ?? 0) / 100).round(),
+        discountInr: (((json['discount_minor'] as num?) ?? 0) / 100).round(),
+        totalInr: (((json['total_minor'] as num?) ?? 0) / 100).round(),
+        payeeMode: (json['payee_mode'] ?? 'PLATFORM').toString(),
+      );
+}

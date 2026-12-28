@@ -147,6 +147,7 @@ Future<T?> showGumboxSheet<T>(
   BuildContext context, {
   required String title,
   required Widget Function(BuildContext sheetContext) builder,
+  Widget Function(BuildContext sheetContext)? footerBuilder,
 }) {
   return showModalBottomSheet<T>(
     context: context,
@@ -154,7 +155,7 @@ Future<T?> showGumboxSheet<T>(
     useSafeArea: true,
     backgroundColor: GumboxColors.white,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
     constraints: BoxConstraints(
       maxWidth: 540,
@@ -168,8 +169,19 @@ Future<T?> showGumboxSheet<T>(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: 8),
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: GumboxColors.dragHandle,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 14, 10),
+              padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
               child: Row(
                 children: [
                   Expanded(
@@ -185,8 +197,8 @@ Future<T?> showGumboxSheet<T>(
                   ),
                   const SizedBox(width: 8),
                   SizedBox(
-                    width: 44,
-                    height: 44,
+                    width: 40,
+                    height: 40,
                     child: Material(
                       color: GumboxColors.helpBg,
                       borderRadius: BorderRadius.circular(10),
@@ -218,10 +230,19 @@ Future<T?> showGumboxSheet<T>(
             const Divider(height: 1),
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
                 child: builder(sheetCtx),
               ),
             ),
+            if (footerBuilder != null)
+              Container(
+                decoration: const BoxDecoration(
+                  color: GumboxColors.white,
+                  border: Border(top: BorderSide(color: GumboxColors.line)),
+                ),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                child: footerBuilder(sheetCtx),
+              ),
           ],
         ),
       );
@@ -244,60 +265,227 @@ void showHelpSheet(BuildContext context, String message) {
   );
 }
 
+Future<void> showSignOutDialog(
+  BuildContext context,
+  Future<void> Function() onConfirm,
+) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogCtx) => Dialog(
+      backgroundColor: GumboxColors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: GumboxColors.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Sign out?',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: GumboxColors.ink,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Are you sure you want to sign out of your Gumbox account?',
+              style: TextStyle(
+                fontSize: 14.5,
+                height: 1.45,
+                color: GumboxColors.muted,
+              ),
+            ),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: GumboxButton(
+                    label: 'Cancel',
+                    variant: GumboxButtonVariant.secondary,
+                    fullWidth: true,
+                    onPressed: () => Navigator.of(dialogCtx).pop(),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GumboxButton(
+                    label: 'Sign out',
+                    variant: GumboxButtonVariant.danger,
+                    fullWidth: true,
+                    onPressed: () async {
+                      Navigator.of(dialogCtx).pop();
+                      await onConfirm();
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 void showNotificationsSheet(
   BuildContext context, {
   required List<dynamic> items,
   required ValueChanged<dynamic> onMarkRead,
+  void Function(dynamic item)? onOpen,
 }) {
+  bool unreadOnly = false;
   showGumboxSheet<void>(
     context,
     title: 'Notifications',
-    builder: (_) {
-      if (items.isEmpty) {
-        return const GumboxEmpty('No notifications yet.');
-      }
-      return Column(
-        children: [
-          for (final item in items)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: GumboxColors.line)),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) {
+        final filtered = unreadOnly
+            ? items.where((i) => i.isUnread as bool).toList()
+            : items;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GumboxSegmentedControl<bool>(
+              value: unreadOnly,
+              options: const [
+                (false, 'All'),
+                (true, 'Unread'),
+              ],
+              onChanged: (v) => setState(() => unreadOnly = v),
+            ),
+            const SizedBox(height: 12),
+            if (filtered.isEmpty)
+              GumboxEmpty(
+                unreadOnly
+                    ? 'You are all caught up.'
+                    : 'Notifications about your bookings and updates will appear here.',
+                icon: 'jobs',
+                title: unreadOnly ? 'No unread notifications' : 'No notifications yet',
+              )
+            else
+              for (final item in filtered)
+                InkWell(
+                  onTap: () {
+                    onMarkRead(item);
+                    Navigator.of(ctx).pop();
+                    onOpen?.call(item);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: const BoxDecoration(
+                      border: Border(bottom: BorderSide(color: GumboxColors.line)),
+                    ),
+                    child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          item.title as String,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          item.message as String,
-                          style: const TextStyle(
-                            color: GumboxColors.muted,
-                            fontSize: 13.5,
+                        if (item.isUnread as bool)
+                          Container(
+                            width: 8,
+                            height: 8,
+                            margin: const EdgeInsets.only(top: 6, right: 8),
+                            decoration: const BoxDecoration(
+                              color: GumboxColors.brandDot,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title as String,
+                                style: const TextStyle(fontWeight: FontWeight.w700),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item.message as String,
+                                style: const TextStyle(
+                                  color: GumboxColors.muted,
+                                  fontSize: 13.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                        if (item.isUnread as bool)
+                          TextButton(
+                            onPressed: () {
+                              onMarkRead(item);
+                              setState(() {});
+                            },
+                            child: const Text('Mark read'),
+                          ),
                       ],
                     ),
                   ),
-                  if (item.isUnread as bool)
-                    TextButton(
-                      onPressed: () => onMarkRead(item),
-                      child: const Text('Mark read'),
-                    ),
-                ],
+                ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// Retry banner shown when a network/API request fails.
+class GumboxErrorBanner extends StatelessWidget {
+  const GumboxErrorBanner({
+    super.key,
+    required this.message,
+    required this.onRetry,
+    this.onDismiss,
+  });
+
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: GumboxColors.pillRedBg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: GumboxColors.dangerBorder),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: GumboxColors.pillRedInk,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
               ),
             ),
+          ),
+          const SizedBox(width: 8),
+          GumboxButton(
+            label: 'Retry',
+            variant: GumboxButtonVariant.danger,
+            compact: true,
+            onPressed: onRetry,
+          ),
+          if (onDismiss != null)
+            IconButton(
+              icon: const Icon(Icons.close, size: 18, color: GumboxColors.pillRedInk),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              onPressed: onDismiss,
+            ),
         ],
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 class GumboxNoticeBanner extends StatelessWidget {
@@ -397,6 +585,252 @@ class GumboxDropdown<T> extends StatelessWidget {
       decoration: const InputDecoration(),
       items: items,
       onChanged: onChanged,
+    );
+  }
+}
+
+/// Rounded segmented pill selector matching the Gumbox aesthetic.
+class GumboxSegmentedControl<T> extends StatelessWidget {
+  const GumboxSegmentedControl({
+    super.key,
+    required this.options,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<(T value, String label)> options;
+  final T value;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: GumboxColors.soft,
+        borderRadius: BorderRadius.circular(99),
+        border: Border.all(color: GumboxColors.line),
+      ),
+      child: Row(
+        children: [
+          for (final opt in options)
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onChanged(opt.$1);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOut,
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                  decoration: BoxDecoration(
+                    color: opt.$1 == value
+                        ? GumboxColors.leaf
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    opt.$2,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: opt.$1 == value
+                          ? GumboxColors.white
+                          : GumboxColors.ink,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Horizontal booking status progress stepper.
+class GumboxStatusStepper extends StatelessWidget {
+  const GumboxStatusStepper({super.key, required this.status});
+
+  final String status;
+
+  static const _steps = [
+    ('CONFIRMED', 'Confirmed'),
+    ('EN_ROUTE', 'On the way'),
+    ('IN_PROGRESS', 'In progress'),
+    ('COMPLETED', 'Done'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    if (status == 'CANCELLED' || status == 'REJECTED' || status == 'NO_SHOW') {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: GumboxColors.pillRedBg,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          status == 'CANCELLED'
+              ? 'Booking cancelled'
+              : (status == 'NO_SHOW' ? 'Marked as no show' : 'Booking declined'),
+          style: const TextStyle(
+            color: GumboxColors.pillRedInk,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
+
+    final currentIdx = switch (status) {
+      'CONFIRMED' => 0,
+      'EN_ROUTE' => 1,
+      'IN_PROGRESS' => 2,
+      'COMPLETED' => 3,
+      _ => -1,
+    };
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < _steps.length; i++) ...[
+          if (i > 0)
+            Expanded(
+              child: Container(
+                height: 2,
+                margin: const EdgeInsets.only(top: 10),
+                color: i <= currentIdx ? GumboxColors.leaf : GumboxColors.line,
+              ),
+            ),
+          Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: i <= currentIdx
+                      ? GumboxColors.leaf
+                      : GumboxColors.soft,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: i <= currentIdx
+                        ? GumboxColors.leaf
+                        : GumboxColors.line,
+                  ),
+                ),
+                child: Center(
+                  child: i < currentIdx || (i == 3 && currentIdx == 3)
+                      ? const Icon(Icons.check, size: 13, color: GumboxColors.lime)
+                      : Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: i == currentIdx
+                                ? GumboxColors.lime
+                                : GumboxColors.muted.withValues(alpha: 0.35),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 5),
+              SizedBox(
+                width: 64,
+                child: Text(
+                  _steps[i].$2,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight:
+                        i == currentIdx ? FontWeight.w800 : FontWeight.w600,
+                    color: i <= currentIdx
+                        ? GumboxColors.ink
+                        : GumboxColors.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Soft animated shimmer skeleton card while API lists load.
+class GumboxSkeletonList extends StatefulWidget {
+  const GumboxSkeletonList({super.key, this.count = 3, this.height = 76});
+
+  final int count;
+  final double height;
+
+  @override
+  State<GumboxSkeletonList> createState() => _GumboxSkeletonListState();
+}
+
+class _GumboxSkeletonListState extends State<GumboxSkeletonList>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (reduceMotion) {
+      return Column(
+        children: [
+          for (var i = 0; i < widget.count; i++) ...[
+            Container(
+              height: widget.height,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: GumboxColors.shimmerBase,
+                borderRadius: BorderRadius.circular(13),
+              ),
+            ),
+            if (i < widget.count - 1) const SizedBox(height: 8),
+          ],
+        ],
+      );
+    }
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final color = Color.lerp(
+          GumboxColors.shimmerBase,
+          GumboxColors.shimmerHighlight,
+          _ctrl.value,
+        )!;
+        return Column(
+          children: [
+            for (var i = 0; i < widget.count; i++) ...[
+              Container(
+                height: widget.height,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+              ),
+              if (i < widget.count - 1) const SizedBox(height: 8),
+            ],
+          ],
+        );
+      },
     );
   }
 }

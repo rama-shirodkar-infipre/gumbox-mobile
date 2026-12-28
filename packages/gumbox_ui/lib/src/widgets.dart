@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'icons.dart';
 import 'theme.dart';
 
@@ -221,7 +222,10 @@ class GumboxBottomNav extends StatelessWidget {
                           borderRadius: BorderRadius.circular(11),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(11),
-                            onTap: () => onSelect(i),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              onSelect(i);
+                            },
                             child: Container(
                               constraints: const BoxConstraints(minHeight: 51),
                               padding: const EdgeInsets.symmetric(vertical: 6),
@@ -317,7 +321,6 @@ class GumboxHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: padding,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
         gradient: RadialGradient(
@@ -327,9 +330,59 @@ class GumboxHeroCard extends StatelessWidget {
         ),
         boxShadow: const [GumboxColors.cardShadow],
       ),
-      child: child,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(painter: _HeroMotifPainter()),
+            ),
+            Padding(padding: padding, child: child),
+          ],
+        ),
+      ),
     );
   }
+}
+
+class _HeroMotifPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width * 0.92, size.height * 0.55);
+    final outerPaint = Paint()
+      ..color = GumboxColors.lime.withValues(alpha: 0.14)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    canvas.drawCircle(center, size.height * 0.85, outerPaint);
+
+    // Subtle dashed inner ring matching prototype CSS
+    final innerPaint = Paint()
+      ..color = GumboxColors.lime.withValues(alpha: 0.18)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1;
+    final r = size.height * 0.62;
+    const dashes = 28;
+    const sweep = (2 * math.pi) / dashes;
+    for (var i = 0; i < dashes; i += 2) {
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: r),
+        i * sweep,
+        sweep * 0.9,
+        false,
+        innerPaint,
+      );
+    }
+
+    // Small lime accent dot
+    canvas.drawCircle(
+      Offset(size.width * 0.88, size.height * 0.24),
+      4,
+      Paint()..color = GumboxColors.lime.withValues(alpha: 0.45),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class GumboxPageTitle extends StatelessWidget {
@@ -469,22 +522,71 @@ class GumboxPill extends StatelessWidget {
 }
 
 class GumboxEmpty extends StatelessWidget {
-  const GumboxEmpty(this.text, {super.key});
+  const GumboxEmpty(
+    this.text, {
+    super.key,
+    this.icon,
+    this.title,
+    this.action,
+  });
 
   final String text;
+  final String? icon;
+  final String? title;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
         color: GumboxColors.soft,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
       ),
-      child: Text(
-        text,
-        style: const TextStyle(color: GumboxColors.muted, fontSize: 14.5),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Container(
+              width: 48,
+              height: 48,
+              decoration: const BoxDecoration(
+                color: GumboxColors.white,
+                shape: BoxShape.circle,
+              ),
+              child: Center(
+                child: GumboxIcon(icon!, size: 22, color: GumboxColors.leaf),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (title != null) ...[
+            Text(
+              title!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: GumboxColors.ink,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 4),
+          ],
+          Text(
+            text,
+            textAlign: title != null ? TextAlign.center : TextAlign.start,
+            style: const TextStyle(
+              color: GumboxColors.muted,
+              fontSize: 14,
+              height: 1.45,
+            ),
+          ),
+          if (action != null) ...[
+            const SizedBox(height: 12),
+            action!,
+          ],
+        ],
       ),
     );
   }
@@ -530,6 +632,8 @@ class GumboxButton extends StatelessWidget {
     this.variant = GumboxButtonVariant.primary,
     this.compact = false,
     this.fullWidth = false,
+    this.isLoading = false,
+    this.leading,
   });
 
   final String label;
@@ -537,6 +641,8 @@ class GumboxButton extends StatelessWidget {
   final GumboxButtonVariant variant;
   final bool compact;
   final bool fullWidth;
+  final bool isLoading;
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -563,26 +669,63 @@ class GumboxButton extends StatelessWidget {
         ),
     };
 
+    final child = isLoading
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 15,
+                height: 15,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: fg,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(child: Text(label, textAlign: TextAlign.center)),
+            ],
+          )
+        : (leading != null
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  leading!,
+                  const SizedBox(width: 7),
+                  Flexible(child: Text(label, textAlign: TextAlign.center)),
+                ],
+              )
+            : Text(label, textAlign: TextAlign.center));
+
     final btn = OutlinedButton(
-      onPressed: onPressed,
+      onPressed: (isLoading || onPressed == null)
+          ? null
+          : () {
+              HapticFeedback.lightImpact();
+              onPressed!();
+            },
       style: OutlinedButton.styleFrom(
         backgroundColor: bg,
         foregroundColor: fg,
-        disabledBackgroundColor: bg.withValues(alpha: 0.6),
-        disabledForegroundColor: fg.withValues(alpha: 0.7),
+        disabledBackgroundColor: bg.withValues(alpha: 0.65),
+        disabledForegroundColor: fg.withValues(alpha: 0.8),
         side: BorderSide(color: border),
-        minimumSize: Size(0, compact ? 38 : 44),
+        alignment: Alignment.center,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: Size(0, compact ? 40 : 46),
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 10 : 15,
-          vertical: compact ? 6 : 10,
+          horizontal: compact ? 12 : 16,
+          vertical: compact ? 8 : 11,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
         textStyle: TextStyle(
           fontSize: compact ? 13 : 14.5,
           fontWeight: FontWeight.w700,
+          height: 1.15,
         ),
       ),
-      child: Text(label, textAlign: TextAlign.center),
+      child: child,
     );
     return fullWidth ? SizedBox(width: double.infinity, child: btn) : btn;
   }

@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../copy.dart';
 import '../icons.dart';
@@ -132,20 +133,39 @@ class VendorOverviewScreen extends StatelessWidget {
                 label: vendor.isOnline ? 'Go offline' : 'Go online',
                 variant: GumboxButtonVariant.light,
                 compact: true,
+                leading: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: vendor.isOnline
+                        ? GumboxColors.onlineDot
+                        : GumboxColors.muted,
+                    shape: BoxShape.circle,
+                  ),
+                ),
                 onPressed: store.toggleVendorOnline,
               ),
             ],
           ),
         ),
         const SizedBox(height: 14),
-        // 3-tile metric strip matching `.metric-strip`
+        // 3-tile metric strip matching `.metric-strip` with icons
         Row(
           children: [
-            _MetricTile(label: 'Active jobs', value: '${activeJobs.length}'),
-            const SizedBox(width: 6),
-            _MetricTile(label: 'Completed', value: '$completedCount'),
+            _MetricTile(
+              icon: 'jobs',
+              label: 'Active jobs',
+              value: '${activeJobs.length}',
+            ),
             const SizedBox(width: 6),
             _MetricTile(
+              icon: 'check',
+              label: 'Completed',
+              value: '$completedCount',
+            ),
+            const SizedBox(width: 6),
+            _MetricTile(
+              icon: 'cash',
               label: 'Pending payout',
               value: GumboxCopy.formatRupee(pendingPayout),
             ),
@@ -175,7 +195,11 @@ class VendorOverviewScreen extends StatelessWidget {
         ),
         const SizedBox(height: 6),
         if (activeJobs.isEmpty)
-          const GumboxEmpty('No upcoming visits for this vendor.')
+          const GumboxEmpty(
+            'New assigned visits will appear here automatically.',
+            icon: 'jobs',
+            title: 'No upcoming visits',
+          )
         else
           for (final b in activeJobs.take(2)) ...[
             GumboxBookingCard(
@@ -192,8 +216,13 @@ class VendorOverviewScreen extends StatelessWidget {
 }
 
 class _MetricTile extends StatelessWidget {
-  const _MetricTile({required this.label, required this.value});
+  const _MetricTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
 
+  final String icon;
   final String label;
   final String value;
 
@@ -201,15 +230,28 @@ class _MetricTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.all(9),
+        padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: GumboxColors.white,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: GumboxColors.line),
+          boxShadow: const [GumboxColors.cardShadow],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: GumboxColors.soft,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Center(
+                child: GumboxIcon(icon, size: 15, color: GumboxColors.leaf),
+              ),
+            ),
+            const SizedBox(height: 7),
             Text(
               value,
               style: const TextStyle(
@@ -251,29 +293,22 @@ class VendorJobsScreen extends StatelessWidget {
           title: 'Jobs',
           subtitle: 'Assigned visits are ready to fulfil.',
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: 220,
-            child: GumboxField(
-              label: 'Show bookings',
-              child: GumboxDropdown<String>(
-                value: store.bookingStatusFilter,
-                items: const [
-                  DropdownMenuItem(value: 'active', child: Text('Upcoming & active')),
-                  DropdownMenuItem(value: 'past', child: Text('Past visits')),
-                  DropdownMenuItem(value: 'all', child: Text('All bookings')),
-                ],
-                onChanged: (v) {
-                  if (v != null) store.setBookingStatusFilter(v);
-                },
-              ),
-            ),
-          ),
+        GumboxSegmentedControl<String>(
+          value: store.bookingStatusFilter,
+          options: const [
+            ('active', 'Upcoming'),
+            ('past', 'Past visits'),
+            ('all', 'All'),
+          ],
+          onChanged: store.setBookingStatusFilter,
         ),
         const SizedBox(height: 12),
         if (shown.isEmpty)
-          const GumboxEmpty('No bookings in this view.')
+          const GumboxEmpty(
+            'Assigned jobs in this category will appear here.',
+            icon: 'jobs',
+            title: 'No jobs in this view',
+          )
         else ...[
           for (final b in shown) ...[
             GumboxBookingCard(
@@ -285,11 +320,12 @@ class VendorJobsScreen extends StatelessWidget {
             const SizedBox(height: 8),
           ],
           if (filtered.length > store.bookingLimit)
-            Align(
-              alignment: Alignment.centerLeft,
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
               child: GumboxButton(
                 label: 'Show more bookings',
                 variant: GumboxButtonVariant.secondary,
+                fullWidth: true,
                 onPressed: store.loadMoreBookings,
               ),
             ),
@@ -338,18 +374,24 @@ class VendorAvailabilityScreen extends StatelessWidget {
                 style: const TextStyle(color: GumboxColors.muted, height: 1.45),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Row(
                 children: [
-                  GumboxButton(
-                    label: vendor.isOnline ? 'Go offline' : 'Go online',
-                    onPressed: store.toggleVendorOnline,
+                  Expanded(
+                    child: GumboxButton(
+                      label: vendor.isOnline ? 'Go offline' : 'Go online',
+                      fullWidth: true,
+                      onPressed: store.toggleVendorOnline,
+                    ),
                   ),
-                  GumboxButton(
-                    label: 'Set working hours',
-                    variant: GumboxButtonVariant.secondary,
-                    onPressed: () => _showWorkingHoursSheet(context, store, vendor),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: GumboxButton(
+                      label: 'Working hours',
+                      variant: GumboxButtonVariant.secondary,
+                      fullWidth: true,
+                      onPressed: () =>
+                          _showWorkingHoursSheet(context, store, vendor),
+                    ),
                   ),
                 ],
               ),
@@ -372,27 +414,39 @@ class VendorAvailabilityScreen extends StatelessWidget {
                 style: const TextStyle(color: GumboxColors.muted, height: 1.45),
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Row(
                 children: [
-                  GumboxButton(
-                    label: 'Edit service coverage',
-                    variant: GumboxButtonVariant.secondary,
-                    onPressed: () => _showCoverageSheet(context, store, vendor),
+                  Expanded(
+                    child: GumboxButton(
+                      label: 'Edit coverage',
+                      variant: GumboxButtonVariant.secondary,
+                      fullWidth: true,
+                      onPressed: () =>
+                          _showCoverageSheet(context, store, vendor),
+                    ),
                   ),
-                  GumboxButton(
-                    label: 'Edit business details',
-                    variant: GumboxButtonVariant.secondary,
-                    onPressed: () =>
-                        showVendorEditSheet(context, store: store, vendor: vendor),
-                  ),
-                  GumboxButton(
-                    label: 'Refresh from API',
-                    variant: GumboxButtonVariant.secondary,
-                    onPressed: store.refreshVendorWorkspace,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: GumboxButton(
+                      label: 'Edit details',
+                      variant: GumboxButtonVariant.secondary,
+                      fullWidth: true,
+                      onPressed: () => showVendorEditSheet(
+                        context,
+                        store: store,
+                        vendor: vendor,
+                      ),
+                    ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              GumboxButton(
+                label: 'Refresh from API',
+                variant: GumboxButtonVariant.secondary,
+                compact: true,
+                fullWidth: true,
+                onPressed: store.refreshVendorWorkspace,
               ),
             ],
           ),

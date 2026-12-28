@@ -1,6 +1,51 @@
 part of 'store.dart';
 
 extension GumboxStoreAuth on GumboxStore {
+  Future<void> restoreSession() async {
+    final savedToken = await _tokenStorage.read();
+    if (savedToken == null || savedToken.isEmpty) return;
+    isRestoringSession = true;
+    api.token = savedToken;
+    _emit();
+    try {
+      await hydrateFromApi();
+      isAuthenticated = true;
+      lastError = null;
+    } on GumboxApiException catch (e) {
+      if (e.statusCode == 401) {
+        await handleUnauthorized();
+      } else {
+        lastError = e.message;
+      }
+    } finally {
+      isRestoringSession = false;
+      _emit();
+    }
+  }
+
+  Future<void> handleUnauthorized() async {
+    if (!isAuthenticated && api.token == null) return;
+    api.token = null;
+    await _tokenStorage.clear();
+    isAuthenticated = false;
+    showCustomerRegister = false;
+    showVendorRegister = false;
+    vendorSubPage = null;
+    tabIndex = 0;
+    currentCustomer = null;
+    addresses = [];
+    vendors = [];
+    currentVendorId = '';
+    bookings = [];
+    rateRequests = [];
+    vendorEarnings = [];
+    subscriptions = [];
+    notifications = [];
+    apiPlans = [];
+    _emit();
+    showNotice('Session expired. Please sign in again.');
+  }
+
   Future<void> loadPublicCatalogue() async {
     try {
       final apiCities = await api.fetchCities();
@@ -30,9 +75,12 @@ extension GumboxStoreAuth on GumboxStore {
               ))
           .toList();
       catalogueLoaded = true;
+      lastError = null;
       _emit();
     } on GumboxApiException catch (e) {
+      lastError = e.message;
       showNotice(e.message);
+      _emit();
     }
   }
 
@@ -41,13 +89,18 @@ extension GumboxStoreAuth on GumboxStore {
     required String password,
   }) async {
     isLoading = true;
+    lastError = null;
     _emit();
     try {
-      await api.login(
+      final data = await api.login(
         email: email.trim(),
         password: password,
         deviceName: isVendor ? 'gumbox-vendor-mobile' : 'gumbox-customer-mobile',
       );
+      final token = data['token']?.toString();
+      if (token != null && token.isNotEmpty) {
+        await _tokenStorage.write(token);
+      }
       await hydrateFromApi();
       isAuthenticated = true;
       showCustomerRegister = false;
@@ -57,6 +110,7 @@ extension GumboxStoreAuth on GumboxStore {
       showNotice('Signed in.');
       return true;
     } on GumboxApiException catch (e) {
+      lastError = e.message;
       showNotice(e.message);
       return false;
     } finally {
@@ -331,22 +385,21 @@ extension GumboxStoreAuth on GumboxStore {
     _emit();
   }
 
-  Future<bool> previewVendorDocument(VendorDocumentItem doc) async {
+  Future<List<int>?> previewVendorDocument(VendorDocumentItem doc) async {
     final v = activeVendor;
     if (v == null || doc.id == null) {
       showNotice('Document not uploaded yet.');
-      return false;
+      return doc.bytes;
     }
     try {
       final bytes = await api.downloadVendorDocument(
         vendorId: v.id,
         documentId: doc.id!,
       );
-      showNotice('Downloaded ${doc.fileName} (${bytes.length} bytes).');
-      return true;
+      return bytes;
     } on GumboxApiException catch (e) {
       showNotice(e.message);
-      return false;
+      return null;
     }
   }
 
@@ -466,6 +519,7 @@ extension GumboxStoreAuth on GumboxStore {
     try {
       await api.logout();
     } catch (_) {}
+    await _tokenStorage.clear();
     isAuthenticated = false;
     showCustomerRegister = false;
     showVendorRegister = false;

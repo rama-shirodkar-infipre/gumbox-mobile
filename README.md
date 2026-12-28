@@ -24,7 +24,7 @@ flutter pub get
 flutter run
 ```
 
-Default backend URL: `http://192.168.1.34:8001/api/v1` (editable right on the sign-in screen with a **Test** button, or override with `--dart-define=GUMBOX_API_URL=...`).
+Default backend URL: `http://127.0.0.1:8001/api/v1` (works immediately over USB with `adb reverse tcp:8001 tcp:8001`, or editable in **Server settings** / `--dart-define=GUMBOX_API_URL=http://192.168.1.34:8001/api/v1` over Wi-Fi).
 
 ### Test Accounts
 - **Customer**: `vedcustomer@gmail.com` / `Admin@123`

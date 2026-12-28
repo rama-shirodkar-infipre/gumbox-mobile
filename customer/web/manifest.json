@@ -1,11 +1,11 @@
 {
-    "name": "gumbox_customer",
-    "short_name": "gumbox_customer",
+    "name": "Gumbox Customer",
+    "short_name": "Gumbox",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#f6f6f0",
+    "theme_color": "#173f32",
+    "description": "Book trusted home services with Gumbox.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

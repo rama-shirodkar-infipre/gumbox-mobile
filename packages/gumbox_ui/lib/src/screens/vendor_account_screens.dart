@@ -48,10 +48,20 @@ class VendorMoreScreen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Row(
                       children: [
-                        GumboxIcon(
-                          links[i].$1,
-                          size: 20,
-                          color: GumboxColors.leaf,
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: GumboxColors.soft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Center(
+                            child: GumboxIcon(
+                              links[i].$1,
+                              size: 18,
+                              color: GumboxColors.leaf,
+                            ),
+                          ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -71,13 +81,11 @@ class VendorMoreScreen extends StatelessWidget {
                 if (i < links.length - 1) const Divider(height: 1),
               ],
               const SizedBox(height: 14),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: GumboxButton(
-                  label: 'Sign out',
-                  variant: GumboxButtonVariant.secondary,
-                  onPressed: store.signOut,
-                ),
+              GumboxButton(
+                label: 'Sign out',
+                variant: GumboxButtonVariant.secondary,
+                fullWidth: true,
+                onPressed: () => showSignOutDialog(context, store.signOut),
               ),
             ],
           ),

@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../copy.dart';
 import '../models.dart';
@@ -205,6 +206,12 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
             'Complete all required business, contact (10-digit mobile, email) and qualification fields.');
         return false;
       }
+      if (_website.text.trim().isNotEmpty &&
+          !RegExp(r'^https?://', caseSensitive: false)
+              .hasMatch(_website.text.trim())) {
+        setState(() => _error = 'Website URL must start with http:// or https://.');
+        return false;
+      }
     } else if (step == 1) {
       if (_address.text.trim().isEmpty ||
           !RegExp(r'^[0-9]{6}$').hasMatch(_postcode.text.trim()) ||
@@ -215,13 +222,25 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
         return false;
       }
     } else if (step == 2) {
-      if (_pan.text.trim().isEmpty ||
-          _holder.text.trim().isEmpty ||
+      final pan = _pan.text.trim().toUpperCase();
+      final ifsc = _ifsc.text.trim().toUpperCase();
+      final gst = _gst.text.trim().toUpperCase();
+      if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(pan)) {
+        setState(() => _error = 'Enter a valid 10-character PAN (e.g. ABCDE1234F).');
+        return false;
+      }
+      if (gst.isNotEmpty &&
+          !RegExp(r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$')
+              .hasMatch(gst)) {
+        setState(() => _error = 'Enter a valid 15-character GSTIN.');
+        return false;
+      }
+      if (_holder.text.trim().isEmpty ||
           _bank.text.trim().isEmpty ||
           !RegExp(r'^[0-9]{4}$').hasMatch(_account.text.trim()) ||
-          _ifsc.text.trim().isEmpty) {
+          !RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(ifsc)) {
         setState(() => _error =
-            'Complete PAN, account holder, bank name, 4-digit account ending, and IFSC.');
+            'Enter account holder, bank name, 4-digit ending, and valid 11-char IFSC.');
         return false;
       }
     } else if (step == 3) {
@@ -250,31 +269,37 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
     return true;
   }
 
-  Future<void> _submit() async {
-    for (var s = 0; s < 5; s++) {
-      if (!_validateStep(s)) {
-        setState(() => _step = s);
-        return;
-      }
+  Future<void> _pickDocument(String kind) async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png'],
+      withData: true,
+    );
+    if (result == null || result.files.isEmpty) return;
+    final file = result.files.first;
+    final bytes = file.bytes;
+    if (bytes == null || bytes.isEmpty) {
+      setState(() => _error = 'Could not read selected file.');
+      return;
     }
-    if (!widget.store.isAuthenticated) {
-      if (_ownerPassword.text.length < 12) {
-        setState(() {
-          _step = 0;
-          _error = 'Enter an owner password of at least 12 characters.';
-        });
-        return;
-      }
-      final registered = await widget.store.registerVendorOwner(
-        displayName: _owner.text.trim(),
-        email: _email.text.trim(),
-        mobile: _mobile.text.trim(),
-        password: _ownerPassword.text,
+    if (bytes.length > 2 * 1024 * 1024) {
+      setState(() => _error = '${file.name} exceeds the 2 MB limit.');
+      return;
+    }
+    setState(() {
+      _error = null;
+      _documents[kind] = VendorDocumentItem(
+        kind: kind,
+        fileName: file.name,
+        scanStatus: 'READY',
+        bytes: bytes,
       );
-      if (!registered) return;
-    }
+    });
+  }
+
+  VendorProfile _buildProfile() {
     final existing = widget.existing;
-    final profile = VendorProfile(
+    return VendorProfile(
       id: existing?.id ??
           'partner-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}',
       name: _business.text.trim(),
@@ -301,13 +326,13 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
       licenceNumber: _licence.text.trim(),
       registrationNumber: _registration.text.trim(),
       website: _website.text.trim(),
-      pan: _pan.text.trim(),
-      gstin: _gst.text.trim(),
+      pan: _pan.text.trim().toUpperCase(),
+      gstin: _gst.text.trim().toUpperCase(),
       bankName: _bank.text.trim(),
       accountHolder: _holder.text.trim(),
       accountLast4: _account.text.trim(),
-      ifsc: _ifsc.text.trim(),
-      reviewStatus: existing?.reviewStatus ?? 'PENDING',
+      ifsc: _ifsc.text.trim().toUpperCase(),
+      reviewStatus: existing?.reviewStatus ?? 'DRAFT',
       isOnline: existing?.isOnline ?? false,
       isActive: existing?.isActive ?? true,
       subscriptionEnd: existing?.subscriptionEnd,
@@ -316,11 +341,41 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
       documents: _documents,
       history: List<String>.from(existing?.history ?? []),
     );
-    await widget.store.submitVendorRegistration(
-      profile: profile,
-      isEditing: widget.isEditing,
-    );
-    widget.onDone();
+  }
+
+  Future<void> _submit({bool asDraft = false}) async {
+    if (!asDraft) {
+      for (var s = 0; s < 5; s++) {
+        if (!_validateStep(s)) {
+          setState(() => _step = s);
+          return;
+        }
+      }
+    }
+    if (!widget.store.isAuthenticated) {
+      if (_ownerPassword.text.length < 12) {
+        setState(() {
+          _step = 0;
+          _error = 'Enter an owner password of at least 12 characters.';
+        });
+        return;
+      }
+      final registered = await widget.store.registerVendorOwner(
+        displayName: _owner.text.trim(),
+        email: _email.text.trim(),
+        mobile: _mobile.text.trim(),
+        password: _ownerPassword.text,
+      );
+      if (!registered) return;
+    }
+    final profile = _buildProfile();
+    final ok = asDraft
+        ? await widget.store.saveVendorDraft(profile: profile)
+        : await widget.store.submitVendorRegistration(
+            profile: profile,
+            isEditing: widget.isEditing,
+          );
+    if (ok) widget.onDone();
   }
 
   @override
@@ -331,21 +386,66 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: GumboxPill('Vendor profile'),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const GumboxPill('Vendor profile'),
+            if (!widget.isEditing && _step < 4)
+              GumboxButton(
+                label: 'Save draft',
+                variant: GumboxButtonVariant.secondary,
+                compact: true,
+                onPressed: widget.store.isLoading
+                    ? null
+                    : () => _submit(asDraft: true),
+              ),
+          ],
         ),
         const SizedBox(height: 10),
+        Row(
+          children: [
+            for (var i = 0; i < 5; i++) ...[
+              if (i > 0) const SizedBox(width: 5),
+              Expanded(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: i <= _step ? GumboxColors.leaf : GumboxColors.line,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 7),
         Text(
           'Step ${_step + 1} of 5',
           style: const TextStyle(
             color: GumboxColors.leaf2,
-            fontSize: 13.5,
+            fontSize: 13,
             fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 8),
-        _buildStepCard(cityNames, cityAreas),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.02, 0),
+                end: Offset.zero,
+              ).animate(anim),
+              child: child,
+            ),
+          ),
+          child: KeyedSubtree(
+            key: ValueKey(_step),
+            child: _buildStepCard(cityNames, cityAreas),
+          ),
+        ),
         if (_error != null) ...[
           const SizedBox(height: 10),
           Text(
@@ -358,37 +458,51 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
           ),
         ],
         const SizedBox(height: 14),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (_step > 0)
-              GumboxButton(
-                label: 'Back',
-                variant: GumboxButtonVariant.secondary,
-                onPressed: () => setState(() {
-                  _error = null;
-                  _step -= 1;
-                }),
+        if (_step == 0)
+          GumboxButton(
+            label: 'Continue',
+            fullWidth: true,
+            onPressed: () {
+              if (_validateStep(_step)) {
+                setState(() => _step += 1);
+              }
+            },
+          )
+        else
+          Row(
+            children: [
+              Expanded(
+                child: GumboxButton(
+                  label: 'Back',
+                  variant: GumboxButtonVariant.secondary,
+                  fullWidth: true,
+                  onPressed: () => setState(() {
+                    _error = null;
+                    _step -= 1;
+                  }),
+                ),
               ),
-            if (_step < 4)
-              GumboxButton(
-                label: 'Continue',
-                onPressed: () {
-                  if (_validateStep(_step)) {
-                    setState(() => _step += 1);
-                  }
-                },
-              )
-            else
-              GumboxButton(
-                label: widget.isEditing
-                    ? 'Save vendor details'
-                    : 'Submit for review',
-                onPressed: _submit,
+              const SizedBox(width: 10),
+              Expanded(
+                child: GumboxButton(
+                  label: _step < 4
+                      ? 'Continue'
+                      : (widget.isEditing
+                          ? 'Save details'
+                          : 'Submit for review'),
+                  isLoading: _step == 4 && widget.store.isLoading,
+                  fullWidth: true,
+                  onPressed: _step < 4
+                      ? () {
+                          if (_validateStep(_step)) {
+                            setState(() => _step += 1);
+                          }
+                        }
+                      : (widget.store.isLoading ? null : _submit),
+                ),
               ),
-          ],
-        ),
+            ],
+          ),
       ],
     );
   }
@@ -684,10 +798,13 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      GumboxPill(
-                        _documents.containsKey(entry.key)
-                            ? (_documents[entry.key]!.scanStatus)
-                            : 'Not uploaded',
+                      GumboxButton(
+                        label: _documents.containsKey(entry.key)
+                            ? 'Replace'
+                            : 'Choose file',
+                        variant: GumboxButtonVariant.secondary,
+                        compact: true,
+                        onPressed: () => _pickDocument(entry.key),
                       ),
                     ],
                   ),
@@ -695,7 +812,7 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
               ],
               const SizedBox(height: 8),
               const Text(
-                'Document file picking requires a native file picker plugin (e.g. file_picker).',
+                'Accepted formats: PDF, JPEG or PNG (maximum 2 MB per document).',
                 style: TextStyle(fontSize: 12.5, color: GumboxColors.muted),
               ),
             ],

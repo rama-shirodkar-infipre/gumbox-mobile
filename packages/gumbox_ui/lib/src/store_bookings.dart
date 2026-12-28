@@ -32,6 +32,104 @@ extension GumboxStoreBookings on GumboxStore {
     }
   }
 
+  Future<BookingQuote?> createBookingQuotePreview({
+    required ServiceItem service,
+    required int areaId,
+    required String mode,
+    required String tier,
+    DateTime? slotStart,
+  }) async {
+    isLoading = true;
+    _emit();
+    try {
+      final raw = await api.createBookingQuote(
+        serviceId: service.id,
+        areaId: areaId,
+        mode: mode,
+        tier: tier,
+        slotStartIso:
+            mode == 'LATER' ? slotStart?.toUtc().toIso8601String() : null,
+      );
+      return BookingQuote.fromJson(raw);
+    } on GumboxApiException catch (e) {
+      showNotice(e.message);
+      return null;
+    } finally {
+      isLoading = false;
+      _emit();
+    }
+  }
+
+  Future<BookingRecord?> confirmBookingWithQuote({
+    required BookingQuote quote,
+    required int areaId,
+    required String addressLine,
+    required String propertyType,
+    required String contactMobile,
+    String landmark = '',
+    String accessNotes = '',
+    String instructions = '',
+  }) async {
+    if (quote.isExpired) {
+      showNotice('Your quote expired. Please refresh the quote.');
+      return null;
+    }
+    isLoading = true;
+    _emit();
+    try {
+      int addressId;
+      if (addresses.any((a) => a.areaId == areaId)) {
+        addressId = addresses.firstWhere((a) => a.areaId == areaId).id;
+      } else {
+        final createdAddr = await api.createAddress({
+          'label': GumboxCopy.formatPropertyType(propertyType),
+          'area_id': areaId,
+          'address_line': addressLine,
+          'property_type': propertyType,
+          if (landmark.isNotEmpty) 'landmark': landmark,
+          'contact_mobile': contactMobile.startsWith('+91')
+              ? contactMobile
+              : '+91$contactMobile',
+          if (accessNotes.isNotEmpty) 'access_notes': accessNotes,
+        });
+        final newAddr = CustomerAddress.fromJson(createdAddr);
+        addresses.add(newAddr);
+        addressId = newAddr.id;
+      }
+      await api.createBooking(
+        quoteToken: quote.quoteToken,
+        addressId: addressId,
+        serviceInstructions: instructions,
+        idempotencyKey: _uuidV4(),
+      );
+      await refreshBookings();
+      tabIndex = 1;
+      bookingStatusFilter = 'active';
+      showNotice('Booking confirmed.');
+      return bookings.firstOrNull;
+    } on GumboxApiException catch (e) {
+      showNotice(e.message);
+      return null;
+    } finally {
+      isLoading = false;
+      _emit();
+    }
+  }
+
+  Future<BookingRecord?> findOrFetchBooking(String publicId) async {
+    final local = bookings.where((b) => b.id == publicId).firstOrNull;
+    if (local != null) {
+      await refreshBookingDetail(local);
+      return local;
+    }
+    await refreshBookings();
+    final afterRefresh = bookings.where((b) => b.id == publicId).firstOrNull;
+    if (afterRefresh != null) {
+      await refreshBookingDetail(afterRefresh);
+    }
+    return afterRefresh;
+  }
+
   Future<BookingRecord?> confirmBooking({
     required ServiceItem service,
     required String cityName,
@@ -175,6 +273,7 @@ extension GumboxStoreBookings on GumboxStore {
         bookingId: booking.id,
         version: booking.version,
         quoteToken: quote['quote_token'].toString(),
+        idempotencyKey: _uuidV4(),
       );
       await refreshBookings();
       showNotice('Visit rescheduled.');
@@ -189,6 +288,7 @@ extension GumboxStoreBookings on GumboxStore {
         bookingId: booking.id,
         version: booking.version,
         reason: reason,
+        idempotencyKey: _uuidV4(),
       );
       await refreshBookings();
       showNotice('Booking cancelled.');
@@ -208,6 +308,7 @@ extension GumboxStoreBookings on GumboxStore {
         targetId: booking.id,
         gateway: gateway.toUpperCase(),
         method: method.toUpperCase().replaceAll(' ', '_'),
+        idempotencyKey: _uuidV4(),
       );
       await api.mockCapturePayment(checkout['attempt_id'].toString());
       final intentId = checkout['intent_id']?.toString();
@@ -222,12 +323,17 @@ extension GumboxStoreBookings on GumboxStore {
     }
   }
 
-  Future<void> transitionJob(BookingRecord booking, String targetStatus) async {
+  Future<void> transitionJob(
+    BookingRecord booking,
+    String targetStatus, {
+    String? note,
+  }) async {
     try {
       await api.transitionBooking(
         bookingId: booking.id,
         version: booking.version,
         targetStatus: targetStatus,
+        note: note,
       );
       await refreshBookings();
       showNotice('${GumboxCopy.statusNames[targetStatus]}.');
@@ -240,6 +346,7 @@ extension GumboxStoreBookings on GumboxStore {
     required BookingRecord booking,
     required int amountInr,
     required String reasonCode,
+    String? notes,
   }) async {
     try {
       await api.requestExtraCharge(
@@ -247,6 +354,7 @@ extension GumboxStoreBookings on GumboxStore {
         version: booking.version,
         amountMinor: amountInr * 100,
         reasonCode: reasonCode,
+        notes: notes,
       );
       await refreshBookings();
       showNotice('Extra charge sent to customer for approval.');
@@ -271,6 +379,7 @@ extension GumboxStoreBookings on GumboxStore {
         targetId: booking.extra!.id,
         gateway: gateway.toUpperCase(),
         method: method.toUpperCase().replaceAll(' ', '_'),
+        idempotencyKey: _uuidV4(),
       );
       await api.mockCapturePayment(checkout['attempt_id'].toString());
       await refreshBookings();
@@ -294,9 +403,17 @@ extension GumboxStoreBookings on GumboxStore {
     }
   }
 
-  Future<void> rateBooking(BookingRecord booking, int score) async {
+  Future<void> rateBooking(
+    BookingRecord booking,
+    int score, {
+    String? comment,
+  }) async {
     try {
-      await api.rateBooking(bookingId: booking.id, score: score);
+      await api.rateBooking(
+        bookingId: booking.id,
+        score: score,
+        comment: comment,
+      );
       await refreshBookings();
       showNotice('Rating submitted.');
     } on GumboxApiException catch (e) {

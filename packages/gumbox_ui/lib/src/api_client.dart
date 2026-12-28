@@ -7,12 +7,35 @@ class GumboxApiException implements Exception {
     this.statusCode,
     this.code,
     this.requestId,
+    this.fields = const {},
   });
 
   final String message;
   final int? statusCode;
   final String? code;
   final String? requestId;
+  final Map<String, List<String>> fields;
+
+  String? firstFieldError(String name) {
+    final list = fields[name];
+    return (list != null && list.isNotEmpty) ? list.first : null;
+  }
+
+  static String friendlyMessage(String? code, String fallback) {
+    return switch (code?.toUpperCase()) {
+      'SLOT_TAKEN' => 'That time slot was just booked. Please pick another slot.',
+      'QUOTE_EXPIRED' => 'Your quote expired. Tap Review quote to refresh pricing.',
+      'VENDOR_INELIGIBLE' => 'This vendor is no longer eligible for the selected slot.',
+      'INVALID_TRANSITION' => 'This action is no longer valid for the current booking status.',
+      'PAYMENT_PENDING' => 'A payment attempt is already pending. Refresh status before retrying.',
+      'ATTEMPT_REVIEW' => 'This payment is under review. Please wait for confirmation.',
+      'DOCUMENT_REJECTED' => 'One or more documents were rejected. Please upload replacements.',
+      'DOCUMENT_REQUIRED' => 'Please attach all required verification documents.',
+      'PRICE_CHANGED' => 'The price has changed. Please refresh and review before continuing.',
+      'RATE_REVIEW_PENDING' => 'A rate proposal for this service is already pending review.',
+      _ => fallback,
+    };
+  }
 
   @override
   String toString() => message;
@@ -29,10 +52,11 @@ class GumboxApiClient {
   String baseUrl;
   final http.Client _client;
   String? token;
+  void Function()? onUnauthorized;
 
   static const _envUrl = String.fromEnvironment('GUMBOX_API_URL');
 
-  static const defaultHost = 'http://192.168.1.34:8001/api/v1';
+  static const defaultHost = 'http://127.0.0.1:8001/api/v1';
 
   static String defaultBaseUrl() {
     if (_envUrl.isNotEmpty) return _envUrl;
@@ -72,7 +96,7 @@ class GumboxApiClient {
       streamed = await _client.send(req).timeout(const Duration(seconds: 12));
     } catch (e) {
       throw GumboxApiException(
-        message: 'Could not reach Gumbox API ($baseUrl). Check that Laravel is running or switch to Demo mode.',
+        message: 'Could not reach Gumbox API ($baseUrl). Check that Laravel is running and this device can access port 8001.',
       );
     }
 
@@ -102,16 +126,36 @@ class GumboxApiClient {
     }
 
     if (response.statusCode >= 400) {
+      if (response.statusCode == 401 &&
+          token != null &&
+          token!.isNotEmpty &&
+          path != '/auth/login') {
+        onUnauthorized?.call();
+      }
       final error = json['error'];
       String message = 'Request failed (${response.statusCode}).';
       String? code;
+      final fields = <String, List<String>>{};
       if (error is Map<String, dynamic>) {
         message = (error['message'] ?? message).toString();
         code = error['code']?.toString();
+        final rawFields = error['fields'];
+        if (rawFields is Map) {
+          rawFields.forEach((k, v) {
+            if (v is List) {
+              fields[k.toString()] = v.map((e) => e.toString()).toList();
+            }
+          });
+        }
       } else if (json['message'] != null) {
         message = json['message'].toString();
         final errors = json['errors'];
         if (errors is Map && errors.isNotEmpty) {
+          errors.forEach((k, v) {
+            if (v is List) {
+              fields[k.toString()] = v.map((e) => e.toString()).toList();
+            }
+          });
           final first = errors.values.first;
           if (first is List && first.isNotEmpty) {
             message = first.first.toString();
@@ -119,10 +163,11 @@ class GumboxApiClient {
         }
       }
       throw GumboxApiException(
-        message: message,
+        message: GumboxApiException.friendlyMessage(code, message),
         statusCode: response.statusCode,
         code: code,
         requestId: requestId,
+        fields: fields,
       );
     }
     return json['data'] ?? json;
@@ -363,11 +408,13 @@ class GumboxApiClient {
     required String bookingId,
     required int version,
     required String reason,
+    String? idempotencyKey,
   }) async {
     return await _request(
       'POST',
       '/bookings/$bookingId/cancel',
       body: {'version': version, 'reason': reason},
+      idempotencyKey: idempotencyKey,
     ) as Map<String, dynamic>;
   }
 
@@ -375,11 +422,13 @@ class GumboxApiClient {
     required String bookingId,
     required int version,
     required String quoteToken,
+    String? idempotencyKey,
   }) async {
     return await _request(
       'POST',
       '/bookings/$bookingId/reschedule',
       body: {'version': version, 'quote_token': quoteToken},
+      idempotencyKey: idempotencyKey,
     ) as Map<String, dynamic>;
   }
 
@@ -630,6 +679,8 @@ class GumboxApiClient {
   Future<Map<String, dynamic>> createSubscriptionOrder({
     required int planPriceId,
     String? vendorId,
+    bool acknowledgeImmediateTierChange = false,
+    String? idempotencyKey,
   }) async {
     return await _request(
       'POST',
@@ -637,7 +688,10 @@ class GumboxApiClient {
       body: {
         'plan_price_id': planPriceId,
         if (vendorId != null) 'vendor_id': vendorId,
+        if (acknowledgeImmediateTierChange)
+          'acknowledge_immediate_tier_change': true,
       },
+      idempotencyKey: idempotencyKey,
     ) as Map<String, dynamic>;
   }
 
@@ -646,6 +700,7 @@ class GumboxApiClient {
     required String targetId,
     required String gateway, // CASHFREE / RAZORPAY
     required String method, // UPI / CARD / NET_BANKING
+    String? idempotencyKey,
   }) async {
     return await _request(
       'POST',
@@ -656,6 +711,7 @@ class GumboxApiClient {
         'gateway': gateway,
         'method': method,
       },
+      idempotencyKey: idempotencyKey,
     ) as Map<String, dynamic>;
   }
 

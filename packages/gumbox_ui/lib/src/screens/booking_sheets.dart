@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../copy.dart';
 import '../models.dart';
@@ -32,11 +33,32 @@ class GumboxBookingCard extends StatelessWidget {
       if (!isVendor && booking.vendorName != null) booking.vendorName!,
     ];
 
-    return GumboxPanel(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+    final accentColor = switch (booking.status) {
+      'UNMATCHED' || 'PENDING' => GumboxColors.accentWarmBorder,
+      'CANCELLED' || 'REJECTED' || 'NO_SHOW' => GumboxColors.dangerInk,
+      _ => GumboxColors.leaf,
+    };
+
+    return Container(
+      decoration: BoxDecoration(
+        color: GumboxColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: GumboxColors.line),
+        boxShadow: const [GumboxColors.cardShadow],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(13),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 4, color: accentColor),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -114,6 +136,12 @@ class GumboxBookingCard extends StatelessWidget {
           ),
         ],
       ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -163,6 +191,8 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
   late DateTime _visitDate;
   AvailableSlotMatch? _selectedSlot;
   List<AvailableSlotMatch> _liveMatches = [];
+  BookingQuote? _quote;
+  Timer? _quoteTimer;
   bool _checkingLive = false;
   String _propertyType = 'HOME';
   bool _addressOpen = true;
@@ -204,12 +234,37 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
 
   @override
   void dispose() {
+    _quoteTimer?.cancel();
     _address.dispose();
     _landmark.dispose();
     _contact.dispose();
     _instructions.dispose();
     _notes.dispose();
     super.dispose();
+  }
+
+  void _clearQuote() {
+    _quoteTimer?.cancel();
+    _quote = null;
+  }
+
+  Future<void> _fetchQuote(AvailableSlotMatch chosen) async {
+    final q = await widget.store.createBookingQuotePreview(
+      service: widget.service,
+      areaId: _areaId,
+      mode: _mode,
+      tier: _tier,
+      slotStart: chosen.slotStart,
+    );
+    if (!mounted || q == null) return;
+    _quoteTimer?.cancel();
+    setState(() => _quote = q);
+    _quoteTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted || _quote == null || _quote!.isExpired) {
+        t.cancel();
+      }
+      if (mounted) setState(() {});
+    });
   }
 
   List<AvailableSlotMatch> _computeMatches() => _liveMatches;
@@ -249,90 +304,62 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            border: Border.all(color: GumboxColors.line),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'When should the vendor arrive?',
-                style: TextStyle(
-                  color: GumboxColors.leaf,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13.5,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 16,
-                children: [
-                  _RadioOption(
-                    label: 'Book now',
-                    selected: _mode == 'NOW',
-                    onTap: () => setState(() {
-                      _mode = 'NOW';
-                      _selectedSlot = null;
-                    }),
-                  ),
-                  _RadioOption(
-                    label: 'Book for later',
-                    selected: _mode == 'LATER',
-                    onTap: () => setState(() {
-                      _mode = 'LATER';
-                      _selectedSlot = null;
-                    }),
-                  ),
-                ],
-              ),
-            ],
-          ),
+        GumboxSegmentedControl<String>(
+          value: _mode,
+          options: const [
+            ('NOW', 'Book now'),
+            ('LATER', 'Book for later'),
+          ],
+          onChanged: (v) {
+            setState(() {
+              _mode = v;
+              _selectedSlot = null;
+              _clearQuote();
+            });
+            _loadLiveSlots();
+          },
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: GumboxField(
-                label: 'Service area',
-                child: GumboxDropdown<int>(
-                  value: _areaId,
-                  items: cityAreas
-                      .map((a) => DropdownMenuItem(value: a.id, child: Text(a.label)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() {
-                        _areaId = v;
-                        _selectedSlot = null;
-                      });
-                    }
-                  },
-                ),
-              ),
-            ),
-            if (widget.existing == null) ...[
-              const SizedBox(width: 10),
-              Expanded(
-                child: GumboxField(
-                  label: 'Service tier',
-                  child: GumboxDropdown<String>(
-                    value: _tier,
-                    items: const [
-                      DropdownMenuItem(value: 'REGULAR', child: Text('Regular')),
-                      DropdownMenuItem(value: 'PREMIUM', child: Text('Premium')),
-                    ],
-                    onChanged: (v) {
-                      if (v != null) setState(() => _tier = v);
-                    },
-                  ),
-                ),
-              ),
-            ],
-          ],
+        GumboxField(
+          label: 'Service area',
+          child: GumboxDropdown<int>(
+            value: _areaId,
+            items: cityAreas
+                .map((a) => DropdownMenuItem(value: a.id, child: Text(a.label)))
+                .toList(),
+            onChanged: (v) {
+              if (v != null) {
+                setState(() {
+                  _areaId = v;
+                  _selectedSlot = null;
+                  _clearQuote();
+                });
+                _loadLiveSlots();
+              }
+            },
+          ),
         ),
+        if (widget.existing == null) ...[
+          const SizedBox(height: 12),
+          GumboxField(
+            label: 'Service tier',
+            child: GumboxSegmentedControl<String>(
+              value: _tier,
+              options: const [
+                ('REGULAR', 'Regular'),
+                ('PREMIUM', 'Premium'),
+              ],
+              onChanged: (v) {
+                setState(() {
+                  _tier = v;
+                  _selectedSlot = null;
+                  _clearQuote();
+                });
+                _loadLiveSlots();
+              },
+            ),
+          ),
+        ],
         if (_mode == 'LATER') ...[
           const SizedBox(height: 12),
           Row(
@@ -353,7 +380,9 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
                         setState(() {
                           _visitDate = picked;
                           _selectedSlot = null;
+                          _clearQuote();
                         });
+                        _loadLiveSlots();
                       }
                     },
                     child: InputDecorator(
@@ -399,6 +428,7 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
                         _selectedSlot = matches
                             .where((m) => m.slotStart == dt)
                             .firstOrNull;
+                        _clearQuote();
                       });
                     },
                   ),
@@ -531,6 +561,62 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
           ),
         ],
         const SizedBox(height: 12),
+        if (_quote != null && widget.existing == null) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: GumboxColors.soft,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _quote!.isExpired
+                    ? GumboxColors.dangerBorder
+                    : GumboxColors.leaf,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Quote review',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: GumboxColors.leaf,
+                      ),
+                    ),
+                    GumboxPill(
+                      _quote!.isExpired
+                          ? 'Expired'
+                          : 'Expires in ${_quote!.secondsRemaining}s',
+                      tone: _quote!.isExpired
+                          ? GumboxPillTone.red
+                          : GumboxPillTone.normal,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                GumboxKeyValueList(
+                  rows: [
+                    ('Vendor', _quote!.vendorName),
+                    ('Visit time', GumboxCopy.formatDateTimeIst(_quote!.slotStart)),
+                    ('Payee', _quote!.payeeLabel),
+                    ('Base price', GumboxCopy.formatRupee(_quote!.baseInr)),
+                    if (_quote!.discountInr > 0)
+                      (
+                        'Gumbox Plus discount',
+                        '-${GumboxCopy.formatRupee(_quote!.discountInr)}',
+                      ),
+                    ('Total', GumboxCopy.formatRupee(_quote!.totalInr)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         const Divider(height: 1),
         const SizedBox(height: 10),
         Row(
@@ -543,7 +629,9 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
             ),
             Text(
-              price == null ? '—' : GumboxCopy.formatRupee(price),
+              _quote != null
+                  ? GumboxCopy.formatRupee(_quote!.totalInr)
+                  : (price == null ? '—' : GumboxCopy.formatRupee(price)),
               style: const TextStyle(
                 fontSize: 21,
                 fontWeight: FontWeight.w800,
@@ -553,89 +641,56 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
           ],
         ),
         const SizedBox(height: 14),
-        GumboxButton(
-          label: widget.existing != null
-              ? 'Save new visit time'
-              : 'Confirm booking',
-          fullWidth: true,
-          onPressed: chosen == null
-              ? null
-              : () async {
-                  if (widget.existing != null) {
-                    await widget.store.rescheduleBooking(
-                      booking: widget.existing!,
-                      service: widget.service,
+        if (widget.existing == null && (_quote == null || _quote!.isExpired))
+          GumboxButton(
+            label: _quote?.isExpired == true ? 'Refresh quote' : 'Review quote',
+            fullWidth: true,
+            isLoading: widget.store.isLoading,
+            onPressed: chosen == null ? null : () => _fetchQuote(chosen),
+          )
+        else
+          GumboxButton(
+            label: widget.existing != null
+                ? 'Save new visit time'
+                : 'Confirm booking',
+            fullWidth: true,
+            isLoading: widget.store.isLoading,
+            onPressed: chosen == null
+                ? null
+                : () async {
+                    if (widget.existing != null) {
+                      await widget.store.rescheduleBooking(
+                        booking: widget.existing!,
+                        service: widget.service,
+                        areaId: _areaId,
+                        mode: _mode,
+                        slot: chosen,
+                      );
+                      if (context.mounted) Navigator.of(context).pop();
+                      return;
+                    }
+                    if (_address.text.trim().isEmpty) {
+                      widget.store.showNotice(
+                        'Enter the address for the service visit.',
+                      );
+                      return;
+                    }
+                    final created = await widget.store.confirmBookingWithQuote(
+                      quote: _quote!,
                       areaId: _areaId,
-                      mode: _mode,
-                      slot: chosen,
+                      addressLine: _address.text.trim(),
+                      propertyType: _propertyType,
+                      contactMobile: _contact.text.trim(),
+                      landmark: _landmark.text.trim(),
+                      accessNotes: _notes.text.trim(),
+                      instructions: _instructions.text.trim(),
                     );
-                    if (context.mounted) Navigator.of(context).pop();
-                    return;
-                  }
-                  if (_address.text.trim().isEmpty) {
-                    widget.store.showNotice(
-                      'Enter the address for the service visit.',
-                    );
-                    return;
-                  }
-                  final created = await widget.store.confirmBooking(
-                    service: widget.service,
-                    cityName: _cityName,
-                    areaId: _areaId,
-                    mode: _mode,
-                    tier: _tier,
-                    slot: chosen,
-                    addressLine: _address.text.trim(),
-                    propertyType: _propertyType,
-                    contactMobile: _contact.text.trim(),
-                    landmark: _landmark.text.trim(),
-                    accessNotes: _notes.text.trim(),
-                    instructions: _instructions.text.trim(),
-                  );
-                  if (created != null && context.mounted) {
-                    Navigator.of(context).pop();
-                  }
-                },
-        ),
+                    if (created != null && context.mounted) {
+                      Navigator.of(context).pop();
+                    }
+                  },
+          ),
       ],
-    );
-  }
-}
-
-class _RadioOption extends StatelessWidget {
-  const _RadioOption({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-              color: selected ? GumboxColors.leaf : GumboxColors.muted,
-              size: 20,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
