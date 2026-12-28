@@ -1,0 +1,13 @@
+name: gumbox_vendor
+description: Gumbox vendor application
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  gumbox_ui:
+    path: ../packages/gumbox_ui
+  flutter:
+    sdk: flutter
+flutter:
+  uses-material-design: true
