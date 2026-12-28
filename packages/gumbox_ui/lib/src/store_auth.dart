@@ -178,6 +178,82 @@ extension GumboxStoreAuth on GumboxStore {
     }
   }
 
+  Future<bool> requestPasswordReset(String email) async {
+    isLoading = true;
+    _emit();
+    try {
+      await api.forgotPassword(email);
+      showNotice('If an eligible account exists, reset instructions were sent.');
+      return true;
+    } on GumboxApiException catch (e) {
+      showNotice(e.message);
+      return false;
+    } finally {
+      isLoading = false;
+      _emit();
+    }
+  }
+
+  Future<bool> confirmPasswordReset({
+    required String email,
+    required String resetToken,
+    required String newPassword,
+  }) async {
+    isLoading = true;
+    _emit();
+    try {
+      await api.resetPassword(
+        email: email,
+        resetToken: resetToken,
+        newPassword: newPassword,
+      );
+      showNotice('Password reset successful. Sign in with your new password.');
+      return true;
+    } on GumboxApiException catch (e) {
+      showNotice(e.message);
+      return false;
+    } finally {
+      isLoading = false;
+      _emit();
+    }
+  }
+
+  Future<ServiceItem?> refreshServiceDetail(ServiceItem service) async {
+    try {
+      final raw = await api.fetchServiceDetail(service.id);
+      final rates = Map<String, (int, int)>.from(service.ratesByCity);
+      final regByCity = <String, int>{};
+      final premByCity = <String, int>{};
+      for (final p in ((raw['prices'] as List?) ?? []).cast<Map<String, dynamic>>()) {
+        final city = (p['city'] ?? '').toString();
+        final tier = (p['tier'] ?? '').toString().toUpperCase();
+        final amt = (((p['amount_minor'] as num?) ?? 0) / 100).round();
+        if (city.isEmpty) continue;
+        if (tier == 'PREMIUM') {
+          premByCity[city] = amt;
+        } else {
+          regByCity[city] = amt;
+        }
+      }
+      for (final city in {...regByCity.keys, ...premByCity.keys}) {
+        rates[city] = (regByCity[city] ?? 0, premByCity[city] ?? 0);
+      }
+      final updated = service.copyWith(
+        bufferMinutes: (raw['buffer_minutes'] as num?)?.toInt() ??
+            service.bufferMinutes,
+        ratesByCity: rates,
+      );
+      final idx = services.indexWhere((s) => s.id == service.id);
+      if (idx != -1) {
+        services[idx] = updated;
+        _emit();
+      }
+      return updated;
+    } on GumboxApiException {
+      return service;
+    }
+  }
+
   Future<bool> registerCustomerAccount({
     required String name,
     required String mobile,
@@ -342,12 +418,22 @@ extension GumboxStoreAuth on GumboxStore {
       v.isOnline = avail['is_online'] == true;
       final hours =
           ((avail['hours'] as List?) ?? []).cast<Map<String, dynamic>>();
+      final blackoutRows =
+          ((avail['blackouts'] as List?) ?? []).cast<Map<String, dynamic>>();
+      final blackoutItems = blackoutRows
+          .map((b) => VendorBlackout(
+                startAt: _parseUtcDateTime(b['start_at']),
+                endAt: _parseUtcDateTime(b['end_at']),
+                reason: (b['reason'] ?? '').toString(),
+                resourceId: (b['resource_id'] as num?)?.toInt(),
+              ))
+          .toList();
+      final blackouts = blackoutRows
+          .map((b) => (b['start_at'] ?? '').toString().split('T').first)
+          .where((d) => d.isNotEmpty)
+          .toList();
       if (hours.isNotEmpty) {
         final first = hours.first;
-        final blackouts = ((avail['blackouts'] as List?) ?? [])
-            .map((b) => (b['start_at'] ?? '').toString().split('T').first)
-            .where((d) => d.isNotEmpty)
-            .toList();
         v.schedule = VendorSchedule(
           startLocal:
               (first['start_local'] ?? '08:00').toString().substring(0, 5),
@@ -360,6 +446,12 @@ extension GumboxStoreAuth on GumboxStore {
               : first['allow_immediate'] == true ||
                   first['allow_immediate'] == 1,
           blackouts: blackouts,
+          blackoutItems: blackoutItems,
+        );
+      } else {
+        v.schedule = v.schedule.copyWith(
+          blackouts: blackouts,
+          blackoutItems: blackoutItems,
         );
       }
     } catch (_) {}

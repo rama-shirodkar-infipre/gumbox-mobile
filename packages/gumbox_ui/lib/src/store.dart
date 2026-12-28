@@ -320,6 +320,26 @@ class GumboxStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> _completeMockPayment(
+    String attemptId,
+    String mockOutcome,
+  ) async {
+    if (mockOutcome == 'FAIL') {
+      await api.mockFailPayment(attemptId);
+    } else if (mockOutcome == 'CANCEL') {
+      await api.mockCancelPayment(attemptId);
+    } else {
+      await api.mockCapturePayment(attemptId);
+    }
+  }
+
+  String _mockOutcomeNotice(String mockOutcome, String successMessage) =>
+      switch (mockOutcome) {
+        'FAIL' => 'Payment failed (simulated). You can retry anytime.',
+        'CANCEL' => 'Payment cancelled (simulated). You can retry anytime.',
+        _ => successMessage,
+      };
+
   void _emit() => notifyListeners();
 
   @override

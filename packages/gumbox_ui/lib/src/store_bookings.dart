@@ -332,6 +332,7 @@ extension GumboxStoreBookings on GumboxStore {
     required BookingRecord booking,
     required String gateway,
     required String method,
+    String mockOutcome = 'CAPTURE', // CAPTURE / FAIL / CANCEL
   }) async {
     try {
       final checkout = await api.createPaymentCheckout(
@@ -341,14 +342,15 @@ extension GumboxStoreBookings on GumboxStore {
         method: method.toUpperCase().replaceAll(' ', '_'),
         idempotencyKey: _uuidV4(),
       );
-      await api.mockCapturePayment(checkout['attempt_id'].toString());
+      final attemptId = checkout['attempt_id'].toString();
+      await _completeMockPayment(attemptId, mockOutcome);
       final intentId = checkout['intent_id']?.toString();
       if (intentId != null && intentId.isNotEmpty) {
         booking.paymentReference = intentId;
         await refreshPaymentStatus(intentId, booking);
       }
       await refreshBookings();
-      showNotice('Payment completed.');
+      showNotice(_mockOutcomeNotice(mockOutcome, 'Payment completed.'));
     } on GumboxApiException catch (e) {
       showNotice(e.message);
     }
@@ -398,6 +400,7 @@ extension GumboxStoreBookings on GumboxStore {
     required BookingRecord booking,
     required String gateway,
     required String method,
+    String mockOutcome = 'CAPTURE',
   }) async {
     if (booking.extra == null) return;
     try {
@@ -414,9 +417,9 @@ extension GumboxStoreBookings on GumboxStore {
         method: method.toUpperCase().replaceAll(' ', '_'),
         idempotencyKey: _uuidV4(),
       );
-      await api.mockCapturePayment(checkout['attempt_id'].toString());
+      await _completeMockPayment(checkout['attempt_id'].toString(), mockOutcome);
       await refreshBookings();
-      showNotice('Extra charge paid.');
+      showNotice(_mockOutcomeNotice(mockOutcome, 'Extra charge paid.'));
     } on GumboxApiException catch (e) {
       showNotice(e.message);
     }

@@ -244,10 +244,12 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
   late final TextEditingController _contact;
   late final TextEditingController _instructions;
   late final TextEditingController _notes;
+  late ServiceItem _service;
 
   @override
   void initState() {
     super.initState();
+    _service = widget.service;
     final existing = widget.existing;
     _mode = existing?.mode ?? widget.initialMode;
     _tier = existing?.tier ?? 'REGULAR';
@@ -271,7 +273,13 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
     );
     _instructions = TextEditingController();
     _notes = TextEditingController(text: addr?.accessNotes ?? '');
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadLiveSlots());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final updated = await widget.store.refreshServiceDetail(_service);
+      if (mounted && updated != null) {
+        setState(() => _service = updated);
+      }
+      if (mounted) _loadLiveSlots();
+    });
   }
 
   @override
@@ -339,8 +347,11 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
         ? matches.firstOrNull
         : (matches.where((m) => m.slotStart == _selectedSlot?.slotStart).firstOrNull ??
             matches.firstOrNull);
+    final liveRates = _service.ratesFor(_cityName);
     final price = chosen == null
-        ? null
+        ? (liveRates == null
+            ? null
+            : (_tier == 'PREMIUM' ? liveRates.$2 : liveRates.$1))
         : (widget.existing?.amountInr ?? chosen.amountInr);
 
     return Column(
@@ -519,7 +530,7 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
           ),
           child: Text(
             chosen != null
-                ? '${chosen.vendorName} · ${GumboxCopy.formatTime12Ist(chosen.slotStart)} IST · ${widget.service.durationMinutes} min'
+                ? '${chosen.vendorName} · ${GumboxCopy.formatTime12Ist(chosen.slotStart)} IST · ${_service.durationMinutes} min (+${_service.bufferMinutes}m buffer)'
                 : (_mode == 'NOW'
                     ? 'No immediate visits available. Choose Book for later.'
                     : 'No available visits on this date. Try another day or area.'),

@@ -77,6 +77,24 @@ class ServiceItem {
   (int regular, int premium)? ratesFor(String cityName) =>
       ratesByCity[cityName] ?? ratesByCity.values.firstOrNull;
 
+  ServiceItem copyWith({
+    int? bufferMinutes,
+    Map<String, (int regular, int premium)>? ratesByCity,
+  }) =>
+      ServiceItem(
+        id: id,
+        code: code,
+        category: category,
+        categoryId: categoryId,
+        name: name,
+        description: description,
+        durationMinutes: durationMinutes,
+        bufferMinutes: bufferMinutes ?? this.bufferMinutes,
+        allowImmediate: allowImmediate,
+        active: active,
+        ratesByCity: ratesByCity ?? this.ratesByCity,
+      );
+
   factory ServiceItem.fromJson(
     Map<String, dynamic> json, {
     String? categoryName,
@@ -172,6 +190,27 @@ class CustomerProfile {
       membershipEnd != null && membershipEnd!.isAfter(DateTime.now());
 }
 
+class VendorBlackout {
+  VendorBlackout({
+    required this.startAt,
+    required this.endAt,
+    this.reason = '',
+    this.resourceId,
+  });
+
+  final DateTime startAt;
+  final DateTime endAt;
+  final String reason;
+  final int? resourceId;
+
+  Map<String, dynamic> toApiJson() => {
+        'start_at': startAt.toUtc().toIso8601String(),
+        'end_at': endAt.toUtc().toIso8601String(),
+        if (resourceId != null) 'resource_id': resourceId,
+        if (reason.trim().isNotEmpty) 'reason': reason.trim(),
+      };
+}
+
 class VendorSchedule {
   VendorSchedule({
     this.startLocal = '08:00',
@@ -179,8 +218,10 @@ class VendorSchedule {
     List<int>? isoWeekdays,
     this.allowImmediate = true,
     List<String>? blackouts,
+    List<VendorBlackout>? blackoutItems,
   })  : isoWeekdays = isoWeekdays ?? [1, 2, 3, 4, 5, 6, 7],
-        blackouts = blackouts ?? [];
+        blackouts = blackouts ?? [],
+        blackoutItems = blackoutItems ?? [];
 
   final String startLocal;
   final String endLocal;
@@ -188,6 +229,7 @@ class VendorSchedule {
   final List<int> isoWeekdays;
   final bool allowImmediate;
   final List<String> blackouts;
+  final List<VendorBlackout> blackoutItems;
 
   VendorSchedule copyWith({
     String? startLocal,
@@ -195,6 +237,7 @@ class VendorSchedule {
     List<int>? isoWeekdays,
     bool? allowImmediate,
     List<String>? blackouts,
+    List<VendorBlackout>? blackoutItems,
   }) =>
       VendorSchedule(
         startLocal: startLocal ?? this.startLocal,
@@ -202,6 +245,7 @@ class VendorSchedule {
         isoWeekdays: isoWeekdays ?? List<int>.from(this.isoWeekdays),
         allowImmediate: allowImmediate ?? this.allowImmediate,
         blackouts: blackouts ?? List<String>.from(this.blackouts),
+        blackoutItems: blackoutItems ?? List<VendorBlackout>.from(this.blackoutItems),
       );
 }
 

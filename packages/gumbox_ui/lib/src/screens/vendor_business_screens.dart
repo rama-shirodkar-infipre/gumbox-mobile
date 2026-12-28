@@ -148,6 +148,7 @@ class VendorSubscriptionsScreen extends StatelessWidget {
     String gateway = 'Razorpay';
     String method = 'UPI';
     bool acknowledgeTierChange = false;
+    String mockOutcome = 'CAPTURE';
 
     showGumboxSheet<void>(
       context,
@@ -260,6 +261,21 @@ class VendorSubscriptionsScreen extends StatelessWidget {
                   ),
                 ),
               ],
+              const SizedBox(height: 12),
+              GumboxField(
+                label: 'Staging payment result',
+                child: GumboxDropdown<String>(
+                  value: mockOutcome,
+                  items: const [
+                    DropdownMenuItem(value: 'CAPTURE', child: Text('Success (capture)')),
+                    DropdownMenuItem(value: 'FAIL', child: Text('Simulate fail')),
+                    DropdownMenuItem(value: 'CANCEL', child: Text('Simulate cancel')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => mockOutcome = v);
+                  },
+                ),
+              ),
               const SizedBox(height: 14),
               Text(
                 amount == null
@@ -273,7 +289,7 @@ class VendorSubscriptionsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               GumboxButton(
-                label: 'Pay now',
+                label: mockOutcome == 'CAPTURE' ? 'Pay now' : 'Run test payment',
                 fullWidth: true,
                 onPressed: (amount == null ||
                         (switchingTier && !acknowledgeTierChange))
@@ -286,6 +302,7 @@ class VendorSubscriptionsScreen extends StatelessWidget {
                           gateway: gateway,
                           method: method,
                           acknowledgeImmediateTierChange: switchingTier,
+                          mockOutcome: mockOutcome,
                         );
                       },
               ),

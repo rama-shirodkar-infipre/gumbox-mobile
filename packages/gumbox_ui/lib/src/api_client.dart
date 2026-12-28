@@ -217,6 +217,41 @@ class GumboxApiClient {
     return (data as List).cast<Map<String, dynamic>>();
   }
 
+  Future<Map<String, dynamic>> fetchServiceDetail(
+    int serviceId, {
+    int? cityId,
+  }) async {
+    return await _request(
+      'GET',
+      '/services/$serviceId',
+      query: {if (cityId != null) 'city_id': cityId.toString()},
+    ) as Map<String, dynamic>;
+  }
+
+  Future<void> forgotPassword(String email) async {
+    await _request(
+      'POST',
+      '/auth/password/forgot',
+      body: {'email': email.trim()},
+    );
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String resetToken,
+    required String newPassword,
+  }) async {
+    await _request(
+      'POST',
+      '/auth/password/reset',
+      body: {
+        'email': email.trim(),
+        'reset_token': resetToken.trim(),
+        'new_password': newPassword,
+      },
+    );
+  }
+
   // ---- Auth & Profile ----
   Future<Map<String, dynamic>> login({
     required String email,
@@ -614,6 +649,7 @@ class GumboxApiClient {
     required String vendorId,
     bool? isOnline,
     List<Map<String, dynamic>>? hours,
+    List<Map<String, dynamic>>? blackouts,
   }) async {
     return await _request(
       'PATCH',
@@ -621,6 +657,7 @@ class GumboxApiClient {
       body: {
         if (isOnline != null) 'is_online': isOnline,
         if (hours != null) 'hours': hours,
+        if (blackouts != null) 'blackouts': blackouts,
       },
     ) as Map<String, dynamic>;
   }
@@ -721,6 +758,16 @@ class GumboxApiClient {
 
   Future<Map<String, dynamic>> mockCapturePayment(String attemptId) async {
     return await _request('POST', '/payments/mock/$attemptId/capture')
+        as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> mockFailPayment(String attemptId) async {
+    return await _request('POST', '/payments/mock/$attemptId/fail')
+        as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> mockCancelPayment(String attemptId) async {
+    return await _request('POST', '/payments/mock/$attemptId/cancel')
         as Map<String, dynamic>;
   }
 

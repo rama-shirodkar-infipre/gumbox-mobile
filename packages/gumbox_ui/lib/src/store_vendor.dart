@@ -5,6 +5,7 @@ extension GumboxStoreVendor on GumboxStore {
     required int termMonths,
     required String gateway,
     required String method,
+    String mockOutcome = 'CAPTURE',
   }) async {
     final plan = apiPlans
         .where((p) =>
@@ -26,9 +27,9 @@ extension GumboxStoreVendor on GumboxStore {
         method: method.toUpperCase().replaceAll(' ', '_'),
         idempotencyKey: _uuidV4(),
       );
-      await api.mockCapturePayment(checkout['attempt_id'].toString());
+      await _completeMockPayment(checkout['attempt_id'].toString(), mockOutcome);
       await refreshSubscriptions();
-      showNotice('Gumbox Plus activated.');
+      showNotice(_mockOutcomeNotice(mockOutcome, 'Gumbox Plus activated.'));
     } on GumboxApiException catch (e) {
       showNotice(e.message);
     }
@@ -70,6 +71,34 @@ extension GumboxStoreVendor on GumboxStore {
       showNotice('Working hours saved.');
     } on GumboxApiException catch (e) {
       showNotice(e.message);
+    }
+  }
+
+  Future<bool> saveVendorBlackouts(List<VendorBlackout> items) async {
+    final v = activeVendor;
+    if (v == null) return false;
+    try {
+      final nowUtc = DateTime.now().toUtc();
+      final futureItems =
+          items.where((b) => b.startAt.toUtc().isAfter(nowUtc)).toList();
+      await api.updateVendorAvailability(
+        vendorId: v.id,
+        blackouts: futureItems.map((b) => b.toApiJson()).toList(),
+      );
+      v.schedule = v.schedule.copyWith(
+        blackoutItems: futureItems,
+        blackouts: futureItems
+            .map((b) => GumboxCopy.formatDateKey(b.startAt))
+            .toList(),
+      );
+      _emit();
+      showNotice(futureItems.isEmpty
+          ? 'All blocked slots removed.'
+          : 'Blocked slots updated.');
+      return true;
+    } on GumboxApiException catch (e) {
+      showNotice(e.message);
+      return false;
     }
   }
 
@@ -128,6 +157,7 @@ extension GumboxStoreVendor on GumboxStore {
     required String gateway,
     required String method,
     bool acknowledgeImmediateTierChange = false,
+    String mockOutcome = 'CAPTURE',
   }) async {
     final v = activeVendor;
     if (v == null) return;
@@ -154,9 +184,9 @@ extension GumboxStoreVendor on GumboxStore {
         method: method.toUpperCase().replaceAll(' ', '_'),
         idempotencyKey: _uuidV4(),
       );
-      await api.mockCapturePayment(checkout['attempt_id'].toString());
+      await _completeMockPayment(checkout['attempt_id'].toString(), mockOutcome);
       await refreshSubscriptions();
-      showNotice('Subscription activated.');
+      showNotice(_mockOutcomeNotice(mockOutcome, 'Subscription activated.'));
     } on GumboxApiException catch (e) {
       showNotice(e.message);
     }

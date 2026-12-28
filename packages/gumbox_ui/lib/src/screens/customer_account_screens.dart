@@ -148,6 +148,7 @@ class CustomerPlansScreen extends StatelessWidget {
     int termMonths = 1;
     String gateway = 'Razorpay';
     String method = 'UPI';
+    String mockOutcome = 'CAPTURE';
 
     showGumboxSheet<void>(
       context,
@@ -218,6 +219,21 @@ class CustomerPlansScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              GumboxField(
+                label: 'Staging payment result',
+                child: GumboxDropdown<String>(
+                  value: mockOutcome,
+                  items: const [
+                    DropdownMenuItem(value: 'CAPTURE', child: Text('Success (capture)')),
+                    DropdownMenuItem(value: 'FAIL', child: Text('Simulate fail')),
+                    DropdownMenuItem(value: 'CANCEL', child: Text('Simulate cancel')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => mockOutcome = v);
+                  },
+                ),
+              ),
               const SizedBox(height: 14),
               Text(
                 price == null
@@ -231,7 +247,7 @@ class CustomerPlansScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               GumboxButton(
-                label: 'Pay now',
+                label: mockOutcome == 'CAPTURE' ? 'Pay now' : 'Run test payment',
                 onPressed: price == null
                     ? null
                     : () async {
@@ -240,6 +256,7 @@ class CustomerPlansScreen extends StatelessWidget {
                           termMonths: termMonths,
                           gateway: gateway,
                           method: method,
+                          mockOutcome: mockOutcome,
                         );
                       },
               ),

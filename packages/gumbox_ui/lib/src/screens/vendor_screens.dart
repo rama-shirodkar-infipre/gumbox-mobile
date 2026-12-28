@@ -404,6 +404,81 @@ class VendorAvailabilityScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Blocked slots',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                  ),
+                  GumboxButton(
+                    label: 'Block time',
+                    variant: GumboxButtonVariant.secondary,
+                    compact: true,
+                    onPressed: () =>
+                        _showAddBlackoutSheet(context, store, vendor),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (sched.blackoutItems.isEmpty)
+                const Text(
+                  'No upcoming blocked times.',
+                  style: TextStyle(color: GumboxColors.muted, fontSize: 13.5),
+                )
+              else
+                for (var i = 0; i < sched.blackoutItems.length; i++) ...[
+                  if (i > 0) const Divider(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${GumboxCopy.formatDateTimeIst(sched.blackoutItems[i].startAt)} – ${GumboxCopy.formatTime12Ist(sched.blackoutItems[i].endAt)} IST',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                            if (sched.blackoutItems[i].reason.isNotEmpty)
+                              Text(
+                                sched.blackoutItems[i].reason,
+                                style: const TextStyle(
+                                  color: GumboxColors.muted,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Remove block',
+                        onPressed: () async {
+                          final next = List<VendorBlackout>.from(
+                            sched.blackoutItems,
+                          )..removeAt(i);
+                          await store.saveVendorBlackouts(next);
+                        },
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          color: GumboxColors.dangerInk,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        GumboxPanel(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               const Text(
                 'Services & coverage',
                 style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
@@ -462,8 +537,6 @@ class VendorAvailabilityScreen extends StatelessWidget {
   ) {
     final startCtrl = TextEditingController(text: vendor.schedule.startLocal);
     final endCtrl = TextEditingController(text: vendor.schedule.endLocal);
-    final blackoutsCtrl =
-        TextEditingController(text: vendor.schedule.blackouts.join(', '));
     final days = Set<int>.from(vendor.schedule.isoWeekdays);
     bool allowImmediate = vendor.schedule.allowImmediate;
 
@@ -527,14 +600,6 @@ class VendorAvailabilityScreen extends StatelessWidget {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            GumboxField(
-              label: 'Unavailable dates, comma separated',
-              child: TextField(
-                controller: blackoutsCtrl,
-                decoration: const InputDecoration(hintText: 'YYYY-MM-DD, YYYY-MM-DD'),
-              ),
-            ),
             const SizedBox(height: 8),
             _InlineCheckbox(
               label: 'Accept immediate bookings',
@@ -547,11 +612,6 @@ class VendorAvailabilityScreen extends StatelessWidget {
               onPressed: () async {
                 final s = startCtrl.text.trim();
                 final e = endCtrl.text.trim();
-                final blackouts = blackoutsCtrl.text
-                    .split(',')
-                    .map((item) => item.trim())
-                    .where((item) => item.isNotEmpty)
-                    .toList();
                 if (e.compareTo(s) <= 0 || days.isEmpty) {
                   store.showNotice(
                     'Select working days and an end time after start time.',
@@ -560,14 +620,156 @@ class VendorAvailabilityScreen extends StatelessWidget {
                 }
                 Navigator.of(ctx).pop();
                 await store.saveVendorSchedule(
-                  VendorSchedule(
+                  vendor.schedule.copyWith(
                     startLocal: s,
                     endLocal: e,
                     isoWeekdays: days.toList()..sort(),
                     allowImmediate: allowImmediate,
-                    blackouts: blackouts,
                   ),
                 );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAddBlackoutSheet(
+    BuildContext context,
+    GumboxStore store,
+    VendorProfile vendor,
+  ) {
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    DateTime pickedDate = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
+    TimeOfDay startTime = const TimeOfDay(hour: 10, minute: 0);
+    TimeOfDay endTime = const TimeOfDay(hour: 14, minute: 0);
+    final reasonCtrl = TextEditingController();
+
+    String fmtTod(TimeOfDay t) => GumboxCopy.formatTime12(t.hour, t.minute);
+
+    showGumboxSheet<void>(
+      context,
+      title: 'Block unavailable time',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            GumboxField(
+              label: 'Date',
+              child: InkWell(
+                onTap: () async {
+                  final now = DateTime.now();
+                  final picked = await showDatePicker(
+                    context: ctx,
+                    initialDate: pickedDate,
+                    firstDate: DateTime(now.year, now.month, now.day),
+                    lastDate: now.add(const Duration(days: 90)),
+                  );
+                  if (picked != null) setState(() => pickedDate = picked);
+                },
+                child: InputDecorator(
+                  decoration: const InputDecoration(
+                    suffixIcon: Icon(
+                      Icons.calendar_today_outlined,
+                      size: 18,
+                      color: GumboxColors.leaf,
+                    ),
+                  ),
+                  child: Text(GumboxCopy.formatDate(pickedDate)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: GumboxField(
+                    label: 'Start (IST)',
+                    child: InkWell(
+                      onTap: () async {
+                        final t = await showTimePicker(
+                          context: ctx,
+                          initialTime: startTime,
+                        );
+                        if (t != null) setState(() => startTime = t);
+                      },
+                      child: InputDecorator(
+                        decoration: const InputDecoration(),
+                        child: Text(fmtTod(startTime)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: GumboxField(
+                    label: 'End (IST)',
+                    child: InkWell(
+                      onTap: () async {
+                        final t = await showTimePicker(
+                          context: ctx,
+                          initialTime: endTime,
+                        );
+                        if (t != null) setState(() => endTime = t);
+                      },
+                      child: InputDecorator(
+                        decoration: const InputDecoration(),
+                        child: Text(fmtTod(endTime)),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            GumboxField(
+              label: 'Reason (optional)',
+              child: TextField(
+                controller: reasonCtrl,
+                maxLength: 140,
+                decoration: const InputDecoration(
+                  hintText: 'e.g., Team training or holiday',
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            GumboxButton(
+              label: 'Save blocked time',
+              fullWidth: true,
+              onPressed: () async {
+                final startLocal = DateTime(
+                  pickedDate.year,
+                  pickedDate.month,
+                  pickedDate.day,
+                  startTime.hour,
+                  startTime.minute,
+                );
+                final endLocal = DateTime(
+                  pickedDate.year,
+                  pickedDate.month,
+                  pickedDate.day,
+                  endTime.hour,
+                  endTime.minute,
+                );
+                if (!startLocal.isBefore(endLocal)) {
+                  store.showNotice('End time must be after start time.');
+                  return;
+                }
+                if (!startLocal.toUtc().isAfter(DateTime.now().toUtc())) {
+                  store.showNotice('Choose a future date and time.');
+                  return;
+                }
+                final next = [
+                  ...vendor.schedule.blackoutItems,
+                  VendorBlackout(
+                    startAt: startLocal.toUtc(),
+                    endAt: endLocal.toUtc(),
+                    reason: reasonCtrl.text.trim(),
+                  ),
+                ];
+                final ok = await store.saveVendorBlackouts(next);
+                if (ok && ctx.mounted) Navigator.of(ctx).pop();
               },
             ),
           ],

@@ -450,6 +450,7 @@ void showBookingCheckoutSheet(
 }) {
   String gateway = 'Cashfree';
   String method = 'UPI';
+  String mockOutcome = 'CAPTURE';
 
   showGumboxSheet<void>(
     context,
@@ -499,15 +500,32 @@ void showBookingCheckoutSheet(
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          GumboxField(
+            label: 'Staging payment result',
+            child: GumboxDropdown<String>(
+              value: mockOutcome,
+              items: const [
+                DropdownMenuItem(value: 'CAPTURE', child: Text('Success (capture)')),
+                DropdownMenuItem(value: 'FAIL', child: Text('Simulate fail')),
+                DropdownMenuItem(value: 'CANCEL', child: Text('Simulate cancel')),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => mockOutcome = v);
+              },
+            ),
+          ),
           const SizedBox(height: 16),
           GumboxButton(
-            label: 'Pay now',
+            label: mockOutcome == 'CAPTURE' ? 'Pay now' : 'Run test payment',
+            fullWidth: true,
             onPressed: () async {
               Navigator.of(ctx).pop();
               await store.processBookingPayment(
                 booking: booking,
                 gateway: gateway,
                 method: method,
+                mockOutcome: mockOutcome,
               );
             },
           ),
@@ -595,6 +613,7 @@ void showExtraChargeReviewSheet(
   if (extra == null) return;
   String gateway = booking.gateway ?? 'Razorpay';
   String method = booking.paymentMethod ?? 'UPI';
+  String mockOutcome = 'CAPTURE';
 
   showGumboxSheet<void>(
     context,
@@ -659,6 +678,21 @@ void showExtraChargeReviewSheet(
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          GumboxField(
+            label: 'Staging payment result',
+            child: GumboxDropdown<String>(
+              value: mockOutcome,
+              items: const [
+                DropdownMenuItem(value: 'CAPTURE', child: Text('Success (capture)')),
+                DropdownMenuItem(value: 'FAIL', child: Text('Simulate fail')),
+                DropdownMenuItem(value: 'CANCEL', child: Text('Simulate cancel')),
+              ],
+              onChanged: (v) {
+                if (v != null) setState(() => mockOutcome = v);
+              },
+            ),
+          ),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -676,7 +710,7 @@ void showExtraChargeReviewSheet(
               const SizedBox(width: 8),
               Expanded(
                 child: GumboxButton(
-                  label: 'Approve and pay',
+                  label: mockOutcome == 'CAPTURE' ? 'Approve and pay' : 'Run test',
                   fullWidth: true,
                   onPressed: () async {
                     Navigator.of(ctx).pop();
@@ -684,6 +718,7 @@ void showExtraChargeReviewSheet(
                       booking: booking,
                       gateway: gateway,
                       method: method,
+                      mockOutcome: mockOutcome,
                     );
                   },
                 ),

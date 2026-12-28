@@ -132,7 +132,31 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () => _showForgotPasswordSheet(
+                    context,
+                    widget.store,
+                    initialEmail: _email.text.trim(),
+                  ),
+                  child: const Text(
+                    'Forgot password?',
+                    style: TextStyle(
+                      color: GumboxColors.leaf,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
               GumboxButton(
                 label: 'Sign in',
                 isLoading: widget.store.isLoading,
@@ -156,6 +180,129 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  void _showForgotPasswordSheet(
+    BuildContext context,
+    GumboxStore store, {
+    required String initialEmail,
+  }) {
+    final emailCtrl = TextEditingController(text: initialEmail);
+    final tokenCtrl = TextEditingController();
+    final newPassCtrl = TextEditingController();
+    bool hasTokenStep = false;
+    bool obscureNew = true;
+
+    showGumboxSheet<void>(
+      context,
+      title: 'Reset password',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              hasTokenStep
+                  ? 'Enter the reset token from your email and choose a new password (12–128 characters).'
+                  : 'Enter your registered email address and we will send you a one-hour password reset token.',
+              style: const TextStyle(
+                color: GumboxColors.muted,
+                fontSize: 13.5,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 12),
+            GumboxField(
+              label: 'Email address',
+              child: TextField(
+                controller: emailCtrl,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+              ),
+            ),
+            if (hasTokenStep) ...[
+              const SizedBox(height: 12),
+              GumboxField(
+                label: 'Reset token',
+                child: TextField(
+                  controller: tokenCtrl,
+                  autocorrect: false,
+                ),
+              ),
+              const SizedBox(height: 12),
+              GumboxField(
+                label: 'New password (min 12 chars)',
+                child: TextField(
+                  controller: newPassCtrl,
+                  obscureText: obscureNew,
+                  decoration: InputDecoration(
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() => obscureNew = !obscureNew),
+                      icon: Icon(
+                        obscureNew
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        color: GumboxColors.muted,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            if (!hasTokenStep) ...[
+              GumboxButton(
+                label: 'Send reset token',
+                fullWidth: true,
+                onPressed: () async {
+                  final email = emailCtrl.text.trim();
+                  if (!email.contains('@')) {
+                    store.showNotice('Enter a valid email address.');
+                    return;
+                  }
+                  final ok = await store.requestPasswordReset(email);
+                  if (ok && ctx.mounted) {
+                    setState(() => hasTokenStep = true);
+                  }
+                },
+              ),
+              const SizedBox(height: 8),
+              GumboxButton(
+                label: 'I already have a token',
+                variant: GumboxButtonVariant.secondary,
+                compact: true,
+                fullWidth: true,
+                onPressed: () => setState(() => hasTokenStep = true),
+              ),
+            ] else ...[
+              GumboxButton(
+                label: 'Update password',
+                fullWidth: true,
+                onPressed: () async {
+                  final email = emailCtrl.text.trim();
+                  final tok = tokenCtrl.text.trim();
+                  final np = newPassCtrl.text;
+                  if (tok.isEmpty || np.length < 12) {
+                    store.showNotice(
+                      'Enter your reset token and a password of at least 12 characters.',
+                    );
+                    return;
+                  }
+                  final ok = await store.confirmPasswordReset(
+                    email: email,
+                    resetToken: tok,
+                    newPassword: np,
+                  );
+                  if (ok && ctx.mounted) {
+                    Navigator.of(ctx).pop();
+                  }
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
