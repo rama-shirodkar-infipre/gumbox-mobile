@@ -56,7 +56,7 @@ class GumboxBookingCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      '${booking.bookingCode} Â· ${booking.cityName}',
+                      '${booking.bookingCode} · ${booking.cityName}',
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: GumboxColors.muted,
@@ -74,7 +74,7 @@ class GumboxBookingCard extends StatelessWidget {
           ),
           const SizedBox(height: 7),
           Text(
-            subtitleParts.join(' Â· '),
+            subtitleParts.join(' · '),
             style: const TextStyle(
               fontSize: 13.5,
               color: GumboxColors.muted,
@@ -192,15 +192,14 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
         : DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
 
     final addr = widget.store.addresses.firstOrNull;
-    _address = TextEditingController(
-      text: addr?.addressLine ?? '12 Sample Lane',
-    );
+    _address = TextEditingController(text: addr?.addressLine ?? '');
     _landmark = TextEditingController(text: addr?.landmark ?? '');
     _contact = TextEditingController(
-      text: widget.store.currentCustomer?.mobile ?? '9000000000',
+      text: widget.store.currentCustomer?.mobile.replaceFirst('+91', '') ?? '',
     );
     _instructions = TextEditingController();
     _notes = TextEditingController(text: addr?.accessNotes ?? '');
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadLiveSlots());
   }
 
   @override
@@ -213,23 +212,9 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
     super.dispose();
   }
 
-  List<AvailableSlotMatch> _computeMatches() {
-    if (widget.store.isLiveApi && _liveMatches.isNotEmpty) {
-      return _liveMatches;
-    }
-    final day = _mode == 'NOW' ? DateTime.now() : _visitDate;
-    return widget.store.findAvailableVisits(
-      service: widget.service,
-      cityName: _cityName,
-      areaId: _areaId,
-      day: day,
-      mode: _mode,
-      excludeBookingId: widget.existing?.id,
-    );
-  }
+  List<AvailableSlotMatch> _computeMatches() => _liveMatches;
 
   Future<void> _loadLiveSlots() async {
-    if (!widget.store.isLiveApi) return;
     setState(() => _checkingLive = true);
     final slotStart = _mode == 'LATER'
         ? DateTime(_visitDate.year, _visitDate.month, _visitDate.day, 10, 0)
@@ -259,13 +244,7 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
             matches.firstOrNull);
     final price = chosen == null
         ? null
-        : (widget.existing?.amountInr ??
-            widget.store.quoteForService(
-              widget.service,
-              _cityName,
-              _tier,
-              chosen.vendorId,
-            ));
+        : (widget.existing?.amountInr ?? chosen.amountInr);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -429,18 +408,16 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
           ),
         ],
         const SizedBox(height: 12),
-        if (widget.store.isLiveApi) ...[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: GumboxButton(
-              label: _checkingLive ? 'Checking slotsâ€¦' : 'Check live availability',
-              variant: GumboxButtonVariant.secondary,
-              compact: true,
-              onPressed: _checkingLive ? null : _loadLiveSlots,
-            ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: GumboxButton(
+            label: _checkingLive ? 'Checking slots…' : 'Check live availability',
+            variant: GumboxButtonVariant.secondary,
+            compact: true,
+            onPressed: _checkingLive ? null : _loadLiveSlots,
           ),
-          const SizedBox(height: 8),
-        ],
+        ),
+        const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
           decoration: BoxDecoration(
@@ -449,7 +426,7 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
           ),
           child: Text(
             chosen != null
-                ? '${chosen.vendorName} Â· ${GumboxCopy.formatTime12(chosen.slotStart.hour, chosen.slotStart.minute)} Â· ${widget.service.durationMinutes} min'
+                ? '${chosen.vendorName} · ${GumboxCopy.formatTime12(chosen.slotStart.hour, chosen.slotStart.minute)} · ${widget.service.durationMinutes} min'
                 : (_mode == 'NOW'
                     ? 'No immediate visits available. Choose Book for later.'
                     : 'No available visits on this date. Try another day or area.'),
@@ -566,7 +543,7 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
               style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
             ),
             Text(
-              price == null ? 'â€”' : GumboxCopy.formatRupee(price),
+              price == null ? '—' : GumboxCopy.formatRupee(price),
               style: const TextStyle(
                 fontSize: 21,
                 fontWeight: FontWeight.w800,

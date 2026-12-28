@@ -20,6 +20,25 @@ class VendorOverviewScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vendor = store.activeVendor;
+    if (vendor == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const GumboxPageTitle(
+            eyebrow: 'Vendor app',
+            title: 'No business profile yet',
+            subtitle: 'Complete your vendor registration to start receiving jobs.',
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: GumboxButton(
+              label: 'Register your business',
+              onPressed: () => store.openVendorRegister(),
+            ),
+          ),
+        ],
+      );
+    }
     final jobs = store.vendorJobs;
     final activeJobs = jobs
         .where((b) =>
@@ -46,7 +65,7 @@ class VendorOverviewScreen extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!store.isLiveApi)
+        if (store.vendors.length > 1)
           Padding(
             padding: const EdgeInsets.only(bottom: 9),
             child: Row(
@@ -60,7 +79,7 @@ class VendorOverviewScreen extends StatelessWidget {
                         .map((v) => DropdownMenuItem(value: v.id, child: Text(v.name)))
                         .toList(),
                     onChanged: (v) {
-                      if (v != null) store.switchDemoVendor(v);
+                      if (v != null) store.selectVendor(v);
                     },
                   ),
                 ),
@@ -78,7 +97,7 @@ class VendorOverviewScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${vendor.cityName.toUpperCase()} Â· ${vendor.displayTier.toUpperCase()}',
+                      '${vendor.cityName.toUpperCase()} · ${vendor.displayTier.toUpperCase()}',
                       style: const TextStyle(
                         color: GumboxColors.lime,
                         fontSize: 12,
@@ -288,6 +307,9 @@ class VendorAvailabilityScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vendor = store.activeVendor;
+    if (vendor == null) {
+      return const GumboxEmpty('Register a business to manage availability.');
+    }
     final sched = vendor.schedule;
     final coverageText = vendor.coverageAreaIds.isEmpty
         ? 'No service areas selected'
@@ -312,7 +334,7 @@ class VendorAvailabilityScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${sched.startLocal}â€“${sched.endLocal} IST Â· ${sched.isoWeekdays.length} working days Â· ${sched.allowImmediate ? 'Immediate bookings on' : 'Scheduled bookings only'}',
+                '${sched.startLocal}–${sched.endLocal} IST · ${sched.isoWeekdays.length} working days · ${sched.allowImmediate ? 'Immediate bookings on' : 'Scheduled bookings only'}',
                 style: const TextStyle(color: GumboxColors.muted, height: 1.45),
               ),
               const SizedBox(height: 12),
@@ -346,7 +368,7 @@ class VendorAvailabilityScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${vendor.serviceIds.length} categories Â· $coverageText',
+                '${vendor.serviceIds.length} categories · $coverageText',
                 style: const TextStyle(color: GumboxColors.muted, height: 1.45),
               ),
               const SizedBox(height: 12),
@@ -365,12 +387,11 @@ class VendorAvailabilityScreen extends StatelessWidget {
                     onPressed: () =>
                         showVendorEditSheet(context, store: store, vendor: vendor),
                   ),
-                  if (store.isLiveApi)
-                    GumboxButton(
-                      label: 'Refresh from API',
-                      variant: GumboxButtonVariant.secondary,
-                      onPressed: store.refreshVendorWorkspace,
-                    ),
+                  GumboxButton(
+                    label: 'Refresh from API',
+                    variant: GumboxButtonVariant.secondary,
+                    onPressed: store.refreshVendorWorkspace,
+                  ),
                 ],
               ),
             ],

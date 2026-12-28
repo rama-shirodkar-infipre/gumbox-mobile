@@ -39,7 +39,7 @@ class CustomerPlansScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               const Text(
-                'â‚¹0 to join. Book Regular or Premium services and track payments and visits.',
+                '₹0 to join. Book Regular or Premium services and track payments and visits.',
                 style: TextStyle(color: GumboxColors.muted, height: 1.5),
               ),
               if (hasPlus) ...[
@@ -75,7 +75,7 @@ class CustomerPlansScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${GumboxCopy.formatRupee(store.customerPlusPrices[1] ?? 149)}/month Â· ${GumboxCopy.formatRupee(store.customerPlusPrices[12] ?? 799)}/year Â· â‚¹50 off Premium bookings.',
+                '${GumboxCopy.formatRupee(store.customerPlusPrices[1] ?? 149)}/month · ${GumboxCopy.formatRupee(store.customerPlusPrices[12] ?? 799)}/year · ₹50 off Premium bookings.',
                 style: const TextStyle(
                   color: GumboxColors.darkMuted,
                   height: 1.5,
@@ -125,13 +125,13 @@ class CustomerPlansScreen extends StatelessWidget {
                           children: [
                             Text(r.id, style: const TextStyle(fontWeight: FontWeight.w700)),
                             Text(
-                              '${r.gateway}${r.method.isNotEmpty ? ' Â· ${r.method}' : ''}',
+                              '${r.gateway}${r.method.isNotEmpty ? ' · ${r.method}' : ''}',
                               style: const TextStyle(fontSize: 12, color: GumboxColors.muted),
                             ),
                           ],
                         ),
-                        Text('${r.tier} Â· ${r.termMonths} mo'),
-                        Text(r.status == 'Paid' ? GumboxCopy.formatDate(r.endAt) : 'â€”'),
+                        Text('${r.tier} · ${r.termMonths} mo'),
+                        Text(r.status == 'Paid' ? GumboxCopy.formatDate(r.endAt) : '—'),
                         Text(GumboxCopy.formatRupee(r.amountInr)),
                         GumboxPill(r.status),
                       ],
@@ -148,7 +148,6 @@ class CustomerPlansScreen extends StatelessWidget {
     int termMonths = 1;
     String gateway = 'Razorpay';
     String method = 'UPI';
-    String result = 'Success';
 
     showGumboxSheet<void>(
       context,
@@ -160,7 +159,7 @@ class CustomerPlansScreen extends StatelessWidget {
               ? customer!.membershipEnd!
               : DateTime.now();
           final end = DateTime(base.year, base.month + termMonths, base.day);
-          final price = store.customerPlusPrices[termMonths] ?? 149;
+          final price = store.customerPlusPrices[termMonths];
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -219,24 +218,11 @@ class CustomerPlansScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              GumboxField(
-                label: 'Simulated result',
-                child: GumboxDropdown<String>(
-                  value: result,
-                  items: const [
-                    DropdownMenuItem(value: 'Success', child: Text('Success')),
-                    DropdownMenuItem(value: 'Failed', child: Text('Failed')),
-                    DropdownMenuItem(value: 'Cancelled', child: Text('Cancelled')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => result = v);
-                  },
-                ),
-              ),
               const SizedBox(height: 14),
               Text(
-                '${GumboxCopy.formatRupee(price)} Â· Through ${GumboxCopy.formatDate(end)}',
+                price == null
+                    ? 'Plan unavailable'
+                    : '${GumboxCopy.formatRupee(price)} · Through ${GumboxCopy.formatDate(end)}',
                 style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
@@ -245,16 +231,17 @@ class CustomerPlansScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               GumboxButton(
-                label: 'Simulate membership payment',
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await store.buyCustomerPlus(
-                    termMonths: termMonths,
-                    gateway: gateway,
-                    method: method,
-                    simulatedResult: result,
-                  );
-                },
+                label: 'Pay now',
+                onPressed: price == null
+                    ? null
+                    : () async {
+                        Navigator.of(ctx).pop();
+                        await store.buyCustomerPlus(
+                          termMonths: termMonths,
+                          gateway: gateway,
+                          method: method,
+                        );
+                      },
               ),
             ],
           );
@@ -278,7 +265,7 @@ class CustomerAccountScreen extends StatelessWidget {
         GumboxPageTitle(
           eyebrow: 'Customer app',
           title: 'My account',
-          subtitle: customer?.name ?? 'Demo Customer',
+          subtitle: customer?.name ?? '',
         ),
         GumboxPanel(
           padding: const EdgeInsets.all(14),
@@ -316,22 +303,10 @@ class CustomerAccountScreen extends StatelessWidget {
               const SizedBox(height: 14),
               Align(
                 alignment: Alignment.centerLeft,
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    GumboxButton(
-                      label: 'Sign out',
-                      variant: GumboxButtonVariant.secondary,
-                      onPressed: store.signOut,
-                    ),
-                    GumboxButton(
-                      label: 'Reset demo',
-                      variant: GumboxButtonVariant.secondary,
-                      onPressed: () =>
-                          showResetDemoSheet(context, store.resetDemo),
-                    ),
-                  ],
+                child: GumboxButton(
+                  label: 'Sign out',
+                  variant: GumboxButtonVariant.secondary,
+                  onPressed: store.signOut,
                 ),
               ),
             ],
@@ -363,12 +338,12 @@ class CustomerAccountScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${a.label} Â· ${GumboxCopy.formatPropertyType(a.propertyType)}',
+                        '${a.label} · ${GumboxCopy.formatPropertyType(a.propertyType)}',
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${a.addressLine}\n${store.areaLabelById(a.areaId)} Â· ${a.contactMobile}',
+                        '${a.addressLine}\n${store.areaLabelById(a.areaId)} · ${a.contactMobile}',
                         style: const TextStyle(
                           color: GumboxColors.muted,
                           fontSize: 13.5,

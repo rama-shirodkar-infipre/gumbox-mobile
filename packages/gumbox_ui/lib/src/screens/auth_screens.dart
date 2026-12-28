@@ -17,16 +17,15 @@ class _LoginScreenState extends State<LoginScreen> {
   late final TextEditingController _email;
   late final TextEditingController _passcode;
   late final TextEditingController _apiUrl;
-  bool _useLiveApi = false;
   bool _obscure = true;
 
   @override
   void initState() {
     super.initState();
-    final demoEmail = widget.store.isVendor
+    final defaultEmail = widget.store.isVendor
         ? 'vedvendor@gmail.com'
         : 'vedcustomer@gmail.com';
-    _email = TextEditingController(text: demoEmail);
+    _email = TextEditingController(text: defaultEmail);
     _passcode = TextEditingController(text: 'Admin@123');
     _apiUrl = TextEditingController(text: widget.store.api.baseUrl);
   }
@@ -40,25 +39,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _submit() async {
-    if (_useLiveApi) {
-      widget.store.api.updateBaseUrl(_apiUrl.text);
-      await widget.store.signInLiveApi(
-        email: _email.text,
-        password: _passcode.text,
-      );
-    } else {
-      await widget.store.signInDemo(
-        email: _email.text,
-        passcode: _passcode.text,
-      );
-    }
+    widget.store.api.updateBaseUrl(_apiUrl.text);
+    await widget.store.signIn(
+      email: _email.text,
+      password: _passcode.text,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final vendor = widget.store.isVendor;
-    final demoEmail =
-        vendor ? 'vedvendor@gmail.com' : 'vedcustomer@gmail.com';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -117,70 +107,37 @@ class _LoginScreenState extends State<LoginScreen> {
                   letterSpacing: -0.5,
                 ),
               ),
-              const SizedBox(height: 12),
-              // Subtle mode switcher so user can use either demo preview or live Laravel API
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF0F2ED),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-                child: Row(
-                  children: [
-                    _ModeChip(
-                      label: 'Demo mode',
-                      selected: !_useLiveApi,
-                      onTap: () => setState(() {
-                        _useLiveApi = false;
-                        _email.text = demoEmail;
-                        _passcode.text = 'Admin@123';
-                      }),
-                    ),
-                    _ModeChip(
-                      label: 'Live API',
-                      selected: _useLiveApi,
-                      onTap: () => setState(() {
-                        _useLiveApi = true;
-                        _email.text = demoEmail;
-                        _passcode.text = 'Admin@123';
-                      }),
-                    ),
-                  ],
-                ),
-              ),
-              if (_useLiveApi) ...[
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: GumboxField(
-                        label: 'API base URL',
-                        child: TextField(
-                          controller: _apiUrl,
-                          keyboardType: TextInputType.url,
-                          autocorrect: false,
-                          decoration: const InputDecoration(
-                            hintText: GumboxApiClient.defaultHost,
-                          ),
+              const SizedBox(height: 14),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: GumboxField(
+                      label: 'API base URL',
+                      child: TextField(
+                        controller: _apiUrl,
+                        keyboardType: TextInputType.url,
+                        autocorrect: false,
+                        decoration: const InputDecoration(
+                          hintText: GumboxApiClient.defaultHost,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    GumboxButton(
-                      label: 'Test',
-                      variant: GumboxButtonVariant.secondary,
-                      onPressed: () {
-                        widget.store.api.updateBaseUrl(_apiUrl.text);
-                        widget.store.checkApiHealth();
-                      },
-                    ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: 14),
+                  ),
+                  const SizedBox(width: 8),
+                  GumboxButton(
+                    label: 'Test',
+                    variant: GumboxButtonVariant.secondary,
+                    onPressed: () {
+                      widget.store.api.updateBaseUrl(_apiUrl.text);
+                      widget.store.checkApiHealth();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
               GumboxField(
-                label: _useLiveApi ? 'Email address' : 'Demo username',
+                label: 'Email address',
                 child: TextField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
@@ -190,7 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 12),
               GumboxField(
-                label: _useLiveApi ? 'Password' : 'Demo passcode',
+                label: 'Password',
                 child: TextField(
                   controller: _passcode,
                   obscureText: _obscure,
@@ -198,7 +155,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     suffixIcon: IconButton(
                       onPressed: () => setState(() => _obscure = !_obscure),
                       icon: Icon(
-                        _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
                         color: GumboxColors.muted,
                         size: 20,
                       ),
@@ -208,15 +167,15 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 16),
               GumboxButton(
-                label: widget.store.isLoading
-                    ? 'Signing in…'
-                    : (_useLiveApi ? 'Sign in' : 'Enter demo'),
+                label: widget.store.isLoading ? 'Signing in…' : 'Sign in',
+                fullWidth: true,
                 onPressed: widget.store.isLoading ? null : _submit,
               ),
               const SizedBox(height: 10),
               GumboxButton(
                 label: vendor ? 'Register as a vendor' : 'Create free account',
                 variant: GumboxButtonVariant.secondary,
+                fullWidth: true,
                 onPressed: () {
                   if (vendor) {
                     widget.store.openVendorRegister();
@@ -233,43 +192,6 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-class _ModeChip extends StatelessWidget {
-  const _ModeChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: selected ? GumboxColors.leaf : Colors.transparent,
-            borderRadius: BorderRadius.circular(99),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: selected ? GumboxColors.white : GumboxColors.ink,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class CustomerRegisterScreen extends StatefulWidget {
   const CustomerRegisterScreen({super.key, required this.store});
 
@@ -281,18 +203,11 @@ class CustomerRegisterScreen extends StatefulWidget {
 
 class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _name = TextEditingController(text: 'Demo Customer');
-  final _mobile = TextEditingController(text: '9000000000');
-  final _email = TextEditingController(text: 'new.customer@gumbox.example');
+  final _name = TextEditingController();
+  final _mobile = TextEditingController();
+  final _email = TextEditingController();
   final _password = TextEditingController();
-  late String _cityName;
-  bool _liveApi = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _cityName = widget.store.selectedCityName;
-  }
+  String? _cityName;
 
   @override
   void dispose() {
@@ -305,19 +220,27 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final cityNames = widget.store.cities.map((c) => c.name).toList();
+    final chosenCity = _cityName ?? (cityNames.isNotEmpty ? cityNames.first : '');
+    if (chosenCity.isEmpty) {
+      widget.store.showNotice('Cities are still loading from the server.');
+      return;
+    }
     await widget.store.registerCustomerAccount(
       name: _name.text,
       mobile: _mobile.text,
       email: _email.text,
-      cityName: _cityName,
-      password: _liveApi ? _password.text : null,
-      liveApi: _liveApi,
+      cityName: chosenCity,
+      password: _password.text,
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final cityNames = widget.store.cities.map((c) => c.name).toList();
+    final selectedCity =
+        cityNames.contains(_cityName) ? _cityName : cityNames.firstOrNull;
+
     return GumboxPanel(
       padding: const EdgeInsets.all(18),
       child: Form(
@@ -328,29 +251,7 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
             const GumboxPageTitle(
               eyebrow: 'Customer app',
               title: 'Create a free account',
-              subtitle: 'Use sample contact details for this prototype.',
-            ),
-            Container(
-              padding: const EdgeInsets.all(3),
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0F2ED),
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Row(
-                children: [
-                  _ModeChip(
-                    label: 'Demo account',
-                    selected: !_liveApi,
-                    onTap: () => setState(() => _liveApi = false),
-                  ),
-                  _ModeChip(
-                    label: 'Live API',
-                    selected: _liveApi,
-                    onTap: () => setState(() => _liveApi = true),
-                  ),
-                ],
-              ),
+              subtitle: 'Register to book home services and track visits.',
             ),
             GumboxField(
               label: 'Full name',
@@ -383,29 +284,25 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            if (_liveApi) ...[
-              GumboxField(
-                label: 'Password (min 12 characters)',
-                child: TextFormField(
-                  controller: _password,
-                  obscureText: true,
-                  validator: (v) => (v == null || v.length < 12)
-                      ? 'Password must be at least 12 characters.'
-                      : null,
-                ),
+            GumboxField(
+              label: 'Password (min 12 characters)',
+              child: TextFormField(
+                controller: _password,
+                obscureText: true,
+                validator: (v) => (v == null || v.length < 12)
+                    ? 'Password must be at least 12 characters.'
+                    : null,
               ),
-              const SizedBox(height: 12),
-            ],
+            ),
+            const SizedBox(height: 12),
             GumboxField(
               label: 'Pilot city',
               child: GumboxDropdown<String>(
-                value: _cityName,
+                value: selectedCity,
                 items: cityNames
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                     .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _cityName = v);
-                },
+                onChanged: (v) => setState(() => _cityName = v),
               ),
             ),
             const SizedBox(height: 16),
@@ -414,7 +311,7 @@ class _CustomerRegisterScreenState extends State<CustomerRegisterScreen> {
               runSpacing: 8,
               children: [
                 GumboxButton(
-                  label: _liveApi ? 'Create account' : 'Create demo account',
+                  label: widget.store.isLoading ? 'Creating…' : 'Create account',
                   onPressed: widget.store.isLoading ? null : _submit,
                 ),
                 GumboxButton(

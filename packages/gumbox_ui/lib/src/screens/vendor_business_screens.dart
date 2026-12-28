@@ -8,8 +8,11 @@ class VendorSubscriptionsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vendor = store.activeVendor;
+    if (vendor == null) {
+      return const GumboxEmpty('Register a business to view subscriptions.');
+    }
     final active = vendor.hasActiveSubscription;
-    final pricing = store.vendorPlanPrices[vendor.displayType] ?? {};
+    final pricing = store.vendorPricingForType(vendor.vendorType);
     final records = store.subscriptions
         .where((r) => r.vendorId == vendor.id)
         .toList();
@@ -125,8 +128,8 @@ class VendorSubscriptionsScreen extends StatelessWidget {
                             ),
                           ],
                         ),
-                        Text('${r.tier} Â· ${r.termMonths} mo'),
-                        Text(r.status == 'Paid' ? GumboxCopy.formatDate(r.endAt) : 'â€”'),
+                        Text('${r.tier} · ${r.termMonths} mo'),
+                        Text(r.status == 'Paid' ? GumboxCopy.formatDate(r.endAt) : '—'),
                         Text(GumboxCopy.formatRupee(r.amountInr)),
                         GumboxPill(r.status),
                       ],
@@ -144,18 +147,17 @@ class VendorSubscriptionsScreen extends StatelessWidget {
     int termMonths = 1;
     String gateway = 'Razorpay';
     String method = 'UPI';
-    String result = 'Success';
 
     showGumboxSheet<void>(
       context,
       title: 'Vendor subscription checkout',
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setState) {
-          final prices = store.vendorPlanPrices[vendor.displayType]
-                  ?[tier == 'PREMIUM' ? 'Premium' : 'Regular'] ??
-              [199, 549, 1899];
+          final pricing = store.vendorPricingForType(vendor.vendorType);
+          final prices =
+              pricing[tier == 'PREMIUM' ? 'Premium' : 'Regular'] ?? const [];
           final idx = switch (termMonths) { 1 => 0, 3 => 1, _ => 2 };
-          final amount = prices[idx];
+          final amount = idx < prices.length ? prices[idx] : null;
           final base = vendor.hasActiveSubscription && vendor.tier == tier
               ? vendor.subscriptionEnd!
               : DateTime.now();
@@ -165,7 +167,7 @@ class VendorSubscriptionsScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Gumbox Â· ${vendor.displayType}. Renewing the same tier extends the current term. A tier change starts a new term immediately.',
+                'Gumbox · ${vendor.displayType}. Renewing the same tier extends the current term. A tier change starts a new term immediately.',
                 style: const TextStyle(color: GumboxColors.muted, height: 1.45),
               ),
               const SizedBox(height: 12),
@@ -195,7 +197,7 @@ class VendorSubscriptionsScreen extends StatelessWidget {
                         items: GumboxCopy.vendorTerms
                             .map((t) => DropdownMenuItem(
                                   value: t.$1,
-                                  child: Text('${t.$2} Â· ${t.$1} mo'),
+                                  child: Text('${t.$2} · ${t.$1} mo'),
                                 ))
                             .toList(),
                         onChanged: (v) {
@@ -243,24 +245,11 @@ class VendorSubscriptionsScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              GumboxField(
-                label: 'Simulated result',
-                child: GumboxDropdown<String>(
-                  value: result,
-                  items: const [
-                    DropdownMenuItem(value: 'Success', child: Text('Success')),
-                    DropdownMenuItem(value: 'Failed', child: Text('Failed')),
-                    DropdownMenuItem(value: 'Cancelled', child: Text('Cancelled')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => result = v);
-                  },
-                ),
-              ),
               const SizedBox(height: 14),
               Text(
-                '${GumboxCopy.formatRupee(amount)} Â· Through ${GumboxCopy.formatDate(end)}',
+                amount == null
+                    ? 'Plan unavailable'
+                    : '${GumboxCopy.formatRupee(amount)} · Through ${GumboxCopy.formatDate(end)}',
                 style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
@@ -269,17 +258,18 @@ class VendorSubscriptionsScreen extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               GumboxButton(
-                label: 'Simulate subscription payment',
-                onPressed: () async {
-                  Navigator.of(ctx).pop();
-                  await store.buyVendorSubscription(
-                    tier: tier,
-                    termMonths: termMonths,
-                    gateway: gateway,
-                    method: method,
-                    simulatedResult: result,
-                  );
-                },
+                label: 'Pay now',
+                onPressed: amount == null
+                    ? null
+                    : () async {
+                        Navigator.of(ctx).pop();
+                        await store.buyVendorSubscription(
+                          tier: tier,
+                          termMonths: termMonths,
+                          gateway: gateway,
+                          method: method,
+                        );
+                      },
               ),
             ],
           );
@@ -297,6 +287,9 @@ class VendorApplicationScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vendor = store.activeVendor;
+    if (vendor == null) {
+      return const GumboxEmpty('No vendor application submitted yet.');
+    }
     final rejected = vendor.reviewStatus == 'CHANGES_REQUESTED';
     final approved = vendor.reviewStatus == 'APPROVED';
     final title = rejected
@@ -362,7 +355,7 @@ class VendorApplicationScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                '${doc.fileName} Â· ${doc.scanStatus}',
+                                '${doc.fileName} · ${doc.scanStatus}',
                                 style: const TextStyle(
                                   color: GumboxColors.muted,
                                   fontSize: 12.5,

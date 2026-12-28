@@ -74,8 +74,8 @@ class ServiceItem {
   /// cityName -> (regularInr, premiumInr)
   final Map<String, (int regular, int premium)> ratesByCity;
 
-  (int regular, int premium) ratesFor(String cityName) =>
-      ratesByCity[cityName] ?? ratesByCity.values.firstOrNull ?? (499, 699);
+  (int regular, int premium)? ratesFor(String cityName) =>
+      ratesByCity[cityName] ?? ratesByCity.values.firstOrNull;
 
   factory ServiceItem.fromJson(
     Map<String, dynamic> json, {
@@ -98,11 +98,7 @@ class ServiceItem {
       active: json['is_active'] == null
           ? true
           : json['is_active'] == true || json['is_active'] == 1,
-      ratesByCity: fallbackRates ??
-          const {
-            'Goa': (499, 699),
-            'Bengaluru': (599, 799),
-          },
+      ratesByCity: fallbackRates ?? const {},
     );
   }
 }
@@ -238,25 +234,25 @@ class VendorProfile {
     required this.tier,
     required this.vendorType,
     this.legalEntity = 'INDIVIDUAL',
-    this.ownerName = 'Demo representative',
+    this.ownerName = '',
     this.email = '',
-    this.mobile = '9000000000',
-    this.operatingAddress = '12 Sample Lane',
-    this.operatingPin = '403001',
-    this.experienceYears = 4,
+    this.mobile = '',
+    this.operatingAddress = '',
+    this.operatingPin = '',
+    this.experienceYears = 0,
     this.teamSize = 1,
-    this.description = 'Residential maintenance and repair services.',
+    this.description = '',
     this.languages = 'English',
     this.licenceNumber = '',
     this.registrationNumber = '',
     this.website = '',
-    this.pan = 'DEMO ••••',
+    this.pan = '',
     this.gstin = '',
-    this.bankName = 'Sample Bank',
+    this.bankName = '',
     this.accountHolder = '',
-    this.accountLast4 = '0024',
-    this.ifsc = 'DEMO0000123',
-    this.reviewStatus = 'APPROVED',
+    this.accountLast4 = '',
+    this.ifsc = '',
+    this.reviewStatus = 'DRAFT',
     this.reviewReason = '',
     this.applicationVersion = 1,
     this.isOnline = false,

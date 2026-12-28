@@ -200,7 +200,7 @@ Future<T?> showGumboxSheet<T>(
                           ),
                           child: const Center(
                             child: Text(
-                              'Ã—',
+                              '×',
                               style: TextStyle(
                                 fontSize: 22,
                                 color: GumboxColors.ink,
@@ -240,30 +240,6 @@ void showHelpSheet(BuildContext context, String message) {
         height: 1.55,
         color: GumboxColors.ink,
       ),
-    ),
-  );
-}
-
-void showResetDemoSheet(BuildContext context, VoidCallback onConfirm) {
-  showGumboxSheet<void>(
-    context,
-    title: 'Reset demo?',
-    builder: (ctx) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'This clears changes made to the prototype in this session.',
-          style: TextStyle(color: GumboxColors.muted, fontSize: 14.5),
-        ),
-        const SizedBox(height: 16),
-        GumboxButton(
-          label: 'Reset sample data',
-          onPressed: () {
-            Navigator.of(ctx).pop();
-            onConfirm();
-          },
-        ),
-      ],
     ),
   );
 }

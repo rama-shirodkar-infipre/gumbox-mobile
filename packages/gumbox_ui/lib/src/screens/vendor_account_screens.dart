@@ -24,7 +24,7 @@ class VendorMoreScreen extends StatelessWidget {
         GumboxPageTitle(
           eyebrow: 'Vendor app',
           title: 'Vendor account',
-          subtitle: vendor.name,
+          subtitle: vendor?.name ?? '',
         ),
         GumboxPanel(
           padding: const EdgeInsets.all(14),
@@ -73,22 +73,10 @@ class VendorMoreScreen extends StatelessWidget {
               const SizedBox(height: 14),
               Align(
                 alignment: Alignment.centerLeft,
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    GumboxButton(
-                      label: 'Sign out',
-                      variant: GumboxButtonVariant.secondary,
-                      onPressed: store.signOut,
-                    ),
-                    GumboxButton(
-                      label: 'Reset demo',
-                      variant: GumboxButtonVariant.secondary,
-                      onPressed: () =>
-                          showResetDemoSheet(context, store.resetDemo),
-                    ),
-                  ],
+                child: GumboxButton(
+                  label: 'Sign out',
+                  variant: GumboxButtonVariant.secondary,
+                  onPressed: store.signOut,
                 ),
               ),
             ],
@@ -98,7 +86,7 @@ class VendorMoreScreen extends StatelessWidget {
     );
   }
   void _showVendorProfileSheet(BuildContext context, GumboxStore store) {
-    final nameCtrl = TextEditingController(text: store.activeVendor.ownerName);
+    final nameCtrl = TextEditingController(text: store.activeVendor?.ownerName ?? '');
     showGumboxSheet<void>(
       context,
       title: 'Edit profile',
@@ -195,6 +183,9 @@ class VendorServicesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final vendor = store.activeVendor;
+    if (vendor == null) {
+      return const GumboxEmpty('Register a business to manage services & rates.');
+    }
     final offered = store.services
         .where((s) => vendor.serviceIds.contains(s.id))
         .toList();
@@ -250,8 +241,12 @@ class VendorServicesScreen extends StatelessWidget {
 
     return [
       Text(s.name),
-      Text(GumboxCopy.formatRupee(approved?.regularInr ?? base.$1)),
-      Text(GumboxCopy.formatRupee(approved?.premiumInr ?? base.$2)),
+      Text(approved != null
+          ? GumboxCopy.formatRupee(approved.regularInr)
+          : (base != null ? GumboxCopy.formatRupee(base.$1) : '—')),
+      Text(approved != null
+          ? GumboxCopy.formatRupee(approved.premiumInr)
+          : (base != null ? GumboxCopy.formatRupee(base.$2) : '—')),
       Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -290,8 +285,8 @@ class VendorServicesScreen extends StatelessWidget {
       return;
     }
     final base = service.ratesFor(vendor.cityName);
-    final regCtrl = TextEditingController(text: base.$1.toString());
-    final premCtrl = TextEditingController(text: base.$2.toString());
+    final regCtrl = TextEditingController(text: base != null ? base.$1.toString() : '');
+    final premCtrl = TextEditingController(text: base != null ? base.$2.toString() : '');
 
     showGumboxSheet<void>(
       context,
@@ -300,7 +295,7 @@ class VendorServicesScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '${service.name} Â· ${vendor.cityName}',
+            '${service.name} · ${vendor.cityName}',
             style: const TextStyle(color: GumboxColors.muted),
           ),
           const SizedBox(height: 12),
@@ -308,7 +303,7 @@ class VendorServicesScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: GumboxField(
-                  label: 'Regular (â‚¹)',
+                  label: 'Regular (₹)',
                   child: TextField(
                     controller: regCtrl,
                     keyboardType: TextInputType.number,
@@ -318,7 +313,7 @@ class VendorServicesScreen extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: GumboxField(
-                  label: 'Premium (â‚¹)',
+                  label: 'Premium (₹)',
                   child: TextField(
                     controller: premCtrl,
                     keyboardType: TextInputType.number,
@@ -360,8 +355,6 @@ class VendorEarningsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final useLive = store.isLiveApi && store.vendorEarnings.isNotEmpty;
-    final paidJobs = store.vendorJobs.where((b) => b.paid).toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -373,8 +366,9 @@ class VendorEarningsScreen extends StatelessWidget {
         ),
         GumboxPanel(
           padding: const EdgeInsets.all(14),
-          child: useLive
-              ? GumboxDataTable(
+          child: store.vendorEarnings.isEmpty
+              ? const GumboxEmpty('No transactions to display.')
+              : GumboxDataTable(
                   headers: const ['Booking', 'Recipient', 'Your amount', 'Payout'],
                   rows: [
                     for (final r in store.vendorEarnings)
@@ -400,36 +394,7 @@ class VendorEarningsScreen extends StatelessWidget {
                         Text(r.payoutLabel),
                       ],
                   ],
-                )
-              : (paidJobs.isEmpty
-                  ? const GumboxEmpty('No transactions to display.')
-                  : GumboxDataTable(
-                      headers: const ['Booking', 'Recipient', 'Your amount', 'Payout'],
-                      rows: [
-                        for (final b in paidJobs)
-                          [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  b.bookingCode,
-                                  style: const TextStyle(fontWeight: FontWeight.w700),
-                                ),
-                                Text(
-                                  b.gateway ?? 'Demo gateway',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: GumboxColors.muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Text(b.isDirect ? 'Vendor' : 'Gumbox'),
-                            Text(GumboxCopy.formatRupee(b.vendorNetInr)),
-                            Text(b.settlementLabel),
-                          ],
-                      ],
-                    )),
+                ),
         ),
       ],
     );

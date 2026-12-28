@@ -54,7 +54,9 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
               SizedBox(
                 width: 165,
                 child: GumboxDropdown<String>(
-                  value: store.selectedCityName,
+                  value: cityNames.contains(store.selectedCityName)
+                      ? store.selectedCityName
+                      : cityNames.firstOrNull,
                   items: cityNames
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                       .toList(),
@@ -73,7 +75,7 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'HOME SERVICES Â· ${store.selectedCityName.toUpperCase()}',
+                'HOME SERVICES · ${store.selectedCityName.toUpperCase()}',
                 style: const TextStyle(
                   color: GumboxColors.limeSoft,
                   fontSize: 12,
@@ -284,7 +286,7 @@ class _ServiceRowCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final regularRate = service.ratesFor(cityName).$1;
+    final regularRate = service.ratesFor(cityName)?.$1;
     return GumboxPanel(
       padding: const EdgeInsets.all(12),
       child: LayoutBuilder(
@@ -314,14 +316,17 @@ class _ServiceRowCard extends StatelessWidget {
                           color: GumboxColors.muted,
                         ),
                         children: [
-                          TextSpan(text: '${service.durationMinutes} min Â· From '),
-                          TextSpan(
-                            text: GumboxCopy.formatRupee(regularRate),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: GumboxColors.ink,
+                          TextSpan(text: '${service.durationMinutes} min'),
+                          if (regularRate != null) ...[
+                            const TextSpan(text: ' · From '),
+                            TextSpan(
+                              text: GumboxCopy.formatRupee(regularRate),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: GumboxColors.ink,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),

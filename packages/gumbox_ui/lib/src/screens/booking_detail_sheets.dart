@@ -5,9 +5,7 @@ void showBookingDetailSheet(
   required GumboxStore store,
   required BookingRecord booking,
 }) {
-  if (store.isLiveApi) {
-    store.refreshBookingDetail(booking);
-  }
+  store.refreshBookingDetail(booking);
   showGumboxSheet<void>(
     context,
     title: booking.serviceName,
@@ -16,7 +14,7 @@ void showBookingDetailSheet(
       builder: (ctx, _) {
       final isVendor = store.isVendor;
       final addressDetails = [
-        '${GumboxCopy.formatPropertyType(booking.propertyType)} Â· ${booking.addressLine}',
+        '${GumboxCopy.formatPropertyType(booking.propertyType)} · ${booking.addressLine}',
         if (booking.landmark.isNotEmpty) booking.landmark,
         if (booking.accessNotes.isNotEmpty) booking.accessNotes,
         if (booking.instructions.isNotEmpty) booking.instructions,
@@ -25,7 +23,7 @@ void showBookingDetailSheet(
       final kvRows = <(String, String)>[
         (
           'Visit',
-          '${GumboxCopy.formatDateTimeIst(booking.slotStart)} Â· ${booking.areaLabel}',
+          '${GumboxCopy.formatDateTimeIst(booking.slotStart)} · ${booking.areaLabel}',
         ),
         ('Vendor', booking.vendorName ?? 'Unassigned'),
         if (isVendor) ('Customer', booking.customerName),
@@ -37,8 +35,8 @@ void showBookingDetailSheet(
               ? 'Payment refunded'
               : (booking.paid ? booking.paidLabel : 'Amount due'),
           '${GumboxCopy.formatRupee(booking.totalInr)}'
-              '${booking.gateway != null ? ' Â· ${booking.gateway}' : ''}'
-              '${booking.paymentReference != null ? ' Â· ${booking.paymentReference}' : ''}',
+              '${booking.gateway != null ? ' · ${booking.gateway}' : ''}'
+              '${booking.paymentReference != null ? ' · ${booking.paymentReference}' : ''}',
         ),
       ];
 
@@ -177,7 +175,7 @@ void showBookingDetailSheet(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${booking.bookingCode} Â· ${booking.tier == 'PREMIUM' ? 'Premium' : 'Regular'}',
+                '${booking.bookingCode} · ${booking.tier == 'PREMIUM' ? 'Premium' : 'Regular'}',
                 style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
               ),
               GumboxPill(
@@ -191,7 +189,7 @@ void showBookingDetailSheet(
           if (booking.extra != null) ...[
             const SizedBox(height: 10),
             Text(
-              'Extra charge: ${GumboxCopy.formatRupee(booking.extra!.amountInr)} Â· ${booking.extra!.status}',
+              'Extra charge: ${GumboxCopy.formatRupee(booking.extra!.amountInr)} · ${booking.extra!.status}',
               style: const TextStyle(color: GumboxColors.muted, fontSize: 14),
             ),
           ],
@@ -218,8 +216,7 @@ void showBookingDetailSheet(
             const SizedBox(height: 14),
             Wrap(spacing: 8, runSpacing: 8, children: actions),
           ],
-          if (store.isLiveApi &&
-              booking.paymentReference != null &&
+          if (booking.paymentReference != null &&
               booking.paymentReference!.isNotEmpty) ...[
             const SizedBox(height: 10),
             Align(
@@ -242,7 +239,7 @@ void showBookingDetailSheet(
               child: GumboxTimeline(
                 entries: booking.transactions
                     .map((t) =>
-                        '${t.kind} Â· ${t.id} Â· ${GumboxCopy.formatRupee(t.amountInr)} Â· ${t.status} Â· ${t.gateway}${t.method.isNotEmpty ? ' Â· ${t.method}' : ''}')
+                        '${t.kind} · ${t.id} · ${GumboxCopy.formatRupee(t.amountInr)} · ${t.status} · ${t.gateway}${t.method.isNotEmpty ? ' · ${t.method}' : ''}')
                     .toList(),
               ),
             ),
@@ -297,17 +294,16 @@ void showBookingCheckoutSheet(
 }) {
   String gateway = 'Cashfree';
   String method = 'UPI';
-  String result = 'Success';
 
   showGumboxSheet<void>(
     context,
-    title: 'Demo checkout',
+    title: 'Checkout',
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '${booking.bookingCode} Â· Pay ${GumboxCopy.formatRupee(booking.amountInr)} to ${booking.isDirect ? '${booking.vendorName ?? 'your vendor'} directly (0% Gumbox commission)' : 'Gumbox'}.',
+            '${booking.bookingCode} · Pay ${GumboxCopy.formatRupee(booking.amountInr)} to ${booking.isDirect ? '${booking.vendorName ?? 'your vendor'} directly (0% Gumbox commission)' : 'Gumbox'}.',
             style: const TextStyle(color: GumboxColors.muted, height: 1.45),
           ),
           const SizedBox(height: 14),
@@ -347,33 +343,15 @@ void showBookingCheckoutSheet(
               ),
             ],
           ),
-          if (!store.isLiveApi) ...[
-            const SizedBox(height: 12),
-            GumboxField(
-              label: 'Simulated result',
-              child: GumboxDropdown<String>(
-                value: result,
-                items: const [
-                  DropdownMenuItem(value: 'Success', child: Text('Success')),
-                  DropdownMenuItem(value: 'Failed', child: Text('Failed')),
-                  DropdownMenuItem(value: 'Cancelled', child: Text('Cancelled')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => result = v);
-                },
-              ),
-            ),
-          ],
           const SizedBox(height: 16),
           GumboxButton(
-            label: store.isLiveApi ? 'Pay now' : 'Simulate payment',
+            label: 'Pay now',
             onPressed: () async {
               Navigator.of(ctx).pop();
               await store.processBookingPayment(
                 booking: booking,
                 gateway: gateway,
                 method: method,
-                simulatedResult: result,
               );
             },
           ),
@@ -398,7 +376,7 @@ void showRequestExtraSheet(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           GumboxField(
-            label: 'Additional amount (â‚¹)',
+            label: 'Additional amount (₹)',
             child: TextField(
               controller: amount,
               keyboardType: TextInputType.number,
@@ -449,7 +427,6 @@ void showExtraChargeReviewSheet(
   if (extra == null) return;
   String gateway = booking.gateway ?? 'Razorpay';
   String method = booking.paymentMethod ?? 'UPI';
-  String result = 'Success';
 
   showGumboxSheet<void>(
     context,
@@ -459,7 +436,7 @@ void showExtraChargeReviewSheet(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '${GumboxCopy.formatExtraReason(extra.reasonCode)} Â· ${GumboxCopy.formatRupee(extra.amountInr)} payable to ${booking.isDirect ? (booking.vendorName ?? 'Vendor') : 'Gumbox'}.',
+            '${GumboxCopy.formatExtraReason(extra.reasonCode)} · ${GumboxCopy.formatRupee(extra.amountInr)} payable to ${booking.isDirect ? (booking.vendorName ?? 'Vendor') : 'Gumbox'}.',
             style: const TextStyle(color: GumboxColors.ink, height: 1.45),
           ),
           const SizedBox(height: 14),
@@ -499,37 +476,19 @@ void showExtraChargeReviewSheet(
               ),
             ],
           ),
-          if (!store.isLiveApi) ...[
-            const SizedBox(height: 12),
-            GumboxField(
-              label: 'Simulated result',
-              child: GumboxDropdown<String>(
-                value: result,
-                items: const [
-                  DropdownMenuItem(value: 'Success', child: Text('Success')),
-                  DropdownMenuItem(value: 'Failed', child: Text('Failed')),
-                  DropdownMenuItem(value: 'Cancelled', child: Text('Cancelled')),
-                ],
-                onChanged: (v) {
-                  if (v != null) setState(() => result = v);
-                },
-              ),
-            ),
-          ],
           const SizedBox(height: 16),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               GumboxButton(
-                label: 'Approve and simulate payment',
+                label: 'Approve and pay',
                 onPressed: () async {
                   Navigator.of(ctx).pop();
                   await store.payExtraCharge(
                     booking: booking,
                     gateway: gateway,
                     method: method,
-                    simulatedResult: result,
                   );
                 },
               ),
@@ -567,11 +526,11 @@ void showRateServiceSheet(
             child: GumboxDropdown<int>(
               value: rating,
               items: const [
-                DropdownMenuItem(value: 5, child: Text('5 Â· Excellent')),
-                DropdownMenuItem(value: 4, child: Text('4 Â· Good')),
-                DropdownMenuItem(value: 3, child: Text('3 Â· Okay')),
-                DropdownMenuItem(value: 2, child: Text('2 Â· Poor')),
-                DropdownMenuItem(value: 1, child: Text('1 Â· Very poor')),
+                DropdownMenuItem(value: 5, child: Text('5 · Excellent')),
+                DropdownMenuItem(value: 4, child: Text('4 · Good')),
+                DropdownMenuItem(value: 3, child: Text('3 · Okay')),
+                DropdownMenuItem(value: 2, child: Text('2 · Poor')),
+                DropdownMenuItem(value: 1, child: Text('1 · Very poor')),
               ],
               onChanged: (v) {
                 if (v != null) setState(() => rating = v);

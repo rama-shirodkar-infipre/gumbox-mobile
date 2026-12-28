@@ -27,7 +27,7 @@ class VendorRegistrationScreen extends StatelessWidget {
           eyebrow: 'Vendor app',
           title: revision ? 'Update vendor application' : 'Vendor registration',
           subtitle:
-              'Use sample business details and mock verification documents.',
+              'Enter your business details, service coverage and verification documents.',
         ),
         GumboxPanel(
           padding: const EdgeInsets.all(14),
@@ -122,7 +122,6 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
   late Set<int> _serviceIds;
   late String _preferredTier;
   late Map<String, VendorDocumentItem> _documents;
-  bool _sampleDocs = false;
   bool _consent = false;
 
   @override
@@ -193,45 +192,6 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
     super.dispose();
   }
 
-  void _fillSampleData() {
-    final cityAreas = widget.store.areasForCity(_cityName);
-    final isGoa = _cityName == 'Goa';
-    setState(() {
-      _error = null;
-      _business.text =
-          isGoa ? 'Harbour Home Services' : 'Garden City Home Services';
-      _owner.text = 'Demo Business Owner';
-      _mobile.text = '9000000016';
-      _email.text =
-          'partner${widget.store.vendors.length + 1}@gumbox.example';
-      _experience.text = '5';
-      _team.text = '2';
-      _languages.text = 'English, Konkani, Hindi';
-      _licence.text = 'DEMO-TRD-21';
-      _registration.text = 'DEMO-BIZ-20';
-      _description.text =
-          'Electrical fitting, plumbing inspections and minor repairs.';
-      _address.text = '18 Demo Market Road';
-      _postcode.text =
-          cityAreas.isNotEmpty ? cityAreas.first.pin : '403001';
-      _pan.text = 'DEMO1234P';
-      _holder.text = 'Demo Service Business';
-      _bank.text = 'Sample Bank';
-      _account.text = '0024';
-      _ifsc.text = 'DEMO0000123';
-      if (cityAreas.isNotEmpty) {
-        _primaryAreaId = cityAreas.first.id;
-        _coverageAreaIds = cityAreas.take(2).map((a) => a.id).toSet();
-      }
-      _serviceIds = widget.store.services
-          .where((s) => s.code == 'power' || s.code == 'water')
-          .map((s) => s.id)
-          .toSet();
-      _sampleDocs = true;
-      _consent = true;
-    });
-  }
-
   bool _validateStep(int step) {
     setState(() => _error = null);
     if (step == 0) {
@@ -273,27 +233,17 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
       }
       if (_gst.text.trim().isNotEmpty) required.add('GST');
 
-      for (final key in required) {
-        if (!_documents.containsKey(key) && _sampleDocs) {
-          _documents[key] = VendorDocumentItem(
-            kind: key,
-            fileName: '${key.toLowerCase()}-demo.pdf',
-            scanStatus: 'PENDING',
-            isSample: true,
-          );
-        }
-      }
       final missing =
           required.where((key) => !_documents.containsKey(key)).toList();
       if (missing.isNotEmpty) {
         setState(() => _error =
-            'Attach: ${missing.map((k) => GumboxCopy.documentTypes[k] ?? k).join(', ')}.');
+            'Attach required documents before submitting: ${missing.map((k) => GumboxCopy.documentTypes[k] ?? k).join(', ')}.');
         return false;
       }
     } else if (step == 4) {
       if (!_consent) {
         setState(() => _error =
-            'Confirm the prototype declaration checkbox before submitting.');
+            'Confirm the declaration checkbox before submitting.');
         return false;
       }
     }
@@ -307,9 +257,14 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
         return;
       }
     }
-    if (!widget.store.isAuthenticated &&
-        widget.store.isLiveApi &&
-        _ownerPassword.text.isNotEmpty) {
+    if (!widget.store.isAuthenticated) {
+      if (_ownerPassword.text.length < 12) {
+        setState(() {
+          _step = 0;
+          _error = 'Enter an owner password of at least 12 characters.';
+        });
+        return;
+      }
       final registered = await widget.store.registerVendorOwner(
         displayName: _owner.text.trim(),
         email: _email.text.trim(),
@@ -376,17 +331,9 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const GumboxPill('Vendor profile'),
-            GumboxButton(
-              label: 'Fill with sample data',
-              variant: GumboxButtonVariant.secondary,
-              compact: true,
-              onPressed: _fillSampleData,
-            ),
-          ],
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: GumboxPill('Vendor profile'),
         ),
         const SizedBox(height: 10),
         Text(
@@ -477,10 +424,10 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
                   keyboardType: TextInputType.emailAddress,
                 ),
               ),
-              if (!widget.store.isAuthenticated && widget.store.isLiveApi) ...[
+              if (!widget.store.isAuthenticated) ...[
                 const SizedBox(height: 10),
                 GumboxField(
-                  label: 'Owner password (live API signup, min 12 chars)',
+                  label: 'Owner password (min 12 chars)',
                   child: TextField(
                     controller: _ownerPassword,
                     obscureText: true,
@@ -668,7 +615,7 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
           'Tax and payout details',
           Column(
             children: [
-              GumboxField(label: 'Sample PAN', child: TextField(controller: _pan)),
+              GumboxField(label: 'PAN', child: TextField(controller: _pan)),
               const SizedBox(height: 10),
               GumboxField(
                 label: 'GSTIN, if registered',
@@ -686,7 +633,7 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
               ),
               const SizedBox(height: 10),
               GumboxField(
-                label: 'Sample account ending (4 digits)',
+                label: 'Account ending (4 digits)',
                 child: TextField(
                   controller: _account,
                   keyboardType: TextInputType.number,
@@ -694,7 +641,7 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
               ),
               const SizedBox(height: 10),
               GumboxField(
-                label: 'Sample IFSC',
+                label: 'IFSC',
                 child: TextField(controller: _ifsc),
               ),
             ],
@@ -727,11 +674,7 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
                             const SizedBox(height: 2),
                             Text(
                               _documents[entry.key]?.fileName ??
-                                  (_sampleDocs &&
-                                          GumboxCopy.requiredBaseDocs
-                                              .contains(entry.key)
-                                      ? '${entry.key.toLowerCase()}-demo.pdf (sample)'
-                                      : 'PDF, JPEG or PNG · up to 2 MB'),
+                                  'PDF, JPEG or PNG · up to 2 MB',
                               style: const TextStyle(
                                 fontSize: 12.5,
                                 color: GumboxColors.muted,
@@ -741,31 +684,19 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      GumboxButton(
-                        label: _documents.containsKey(entry.key)
-                            ? 'Attached'
-                            : 'Attach sample',
-                        variant: GumboxButtonVariant.secondary,
-                        compact: true,
-                        onPressed: () {
-                          setState(() {
-                            _documents[entry.key] = VendorDocumentItem(
-                              kind: entry.key,
-                              fileName: '${entry.key.toLowerCase()}-demo.pdf',
-                              isSample: true,
-                            );
-                          });
-                        },
+                      GumboxPill(
+                        _documents.containsKey(entry.key)
+                            ? (_documents[entry.key]!.scanStatus)
+                            : 'Not uploaded',
                       ),
                     ],
                   ),
                 ),
               ],
               const SizedBox(height: 8),
-              _CheckChip(
-                label: 'Use sample verification documents',
-                checked: _sampleDocs,
-                onChanged: (v) => setState(() => _sampleDocs = v),
+              const Text(
+                'Document file picking requires a native file picker plugin (e.g. file_picker).',
+                style: TextStyle(fontSize: 12.5, color: GumboxColors.muted),
               ),
             ],
           ),
@@ -791,7 +722,7 @@ class _VendorRegistrationFormState extends State<VendorRegistrationForm> {
               const SizedBox(height: 10),
               _CheckChip(
                 label:
-                    'I confirm these are sample details for the prototype.',
+                    'I confirm that the business and payout details provided are accurate.',
                 checked: _consent,
                 onChanged: (v) => setState(() => _consent = v),
               ),

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'api_client.dart';
@@ -9,88 +8,110 @@ import 'models.dart';
 part 'store_auth.dart';
 part 'store_bookings.dart';
 part 'store_vendor.dart';
-part 'store_seed.dart';
-/// Holds app state for both Customer and Vendor apps.
-/// Supports Live API mode (against `C:\wamp64\www\gumbox-be`) and Demo mode
-/// (seeded identically to `Gumbox_UI_Source`).
+
+/// Live API state store for both Customer and Vendor apps.
 class GumboxStore extends ChangeNotifier {
   GumboxStore({
     required this.isVendor,
     GumboxApiClient? apiClient,
-  }) : api = apiClient ?? GumboxApiClient() {
-    _seedDemoData();
-  }
+  }) : api = apiClient ?? GumboxApiClient();
 
   final bool isVendor;
   final GumboxApiClient api;
 
-  bool isLiveApi = false;
   bool isAuthenticated = false;
   bool isLoading = false;
+  bool catalogueLoaded = false;
   String? noticeMessage;
   Timer? _noticeTimer;
 
   // Navigation state
   int tabIndex = 0;
-  String? vendorSubPage; // null | services | earnings | subscriptions | application | register
+  String? vendorSubPage; // null | services | earnings | subscriptions | application
   bool showCustomerRegister = false;
   bool showVendorRegister = false;
   bool vendorResubmitting = false;
 
   // Filters
-  String selectedCityName = 'Goa';
+  String selectedCityName = '';
   String selectedCategory = 'all';
   String searchQuery = '';
   String bookingStatusFilter = 'active'; // active | past | all
   int serviceLimit = 3;
   int bookingLimit = 3;
 
-  // Master data
+  // Master data (loaded from backend API)
   List<PilotCity> cities = [];
   List<ServiceArea> areas = [];
   List<ServiceItem> services = [];
-  Map<String, Map<String, List<int>>> vendorPlanPrices = {};
-  Map<int, int> customerPlusPrices = {1: 149, 12: 799};
   List<PlanPriceOption> apiPlans = [];
 
-  // Active accounts
+  // Active accounts (loaded from backend API)
   CustomerProfile? currentCustomer;
-  List<CustomerProfile> customers = [];
   List<CustomerAddress> addresses = [];
   List<VendorProfile> vendors = [];
-  String currentVendorId = 'coastal';
+  String currentVendorId = '';
 
-  // Operational records
+  // Operational records (loaded from backend API)
   List<BookingRecord> bookings = [];
   List<VendorRateRequest> rateRequests = [];
   List<VendorEarningRow> vendorEarnings = [];
   List<SubscriptionRecord> subscriptions = [];
   List<NotificationItem> notifications = [];
-  int _nextBookingNum = 1056;
-  int _nextAddressId = 10;
 
-  VendorProfile get activeVendor =>
-      vendors.firstWhere(
-        (v) => v.id == currentVendorId,
-        orElse: () => vendors.first,
-      );
+  VendorProfile? get activeVendor => vendors.isEmpty
+      ? null
+      : vendors.firstWhere(
+          (v) => v.id == currentVendorId,
+          orElse: () => vendors.first,
+        );
 
-  PilotCity get activeCity => cities.firstWhere(
-        (c) => c.name == selectedCityName,
-        orElse: () => cities.first,
-      );
+  PilotCity? get activeCity => cities.isEmpty
+      ? null
+      : cities.firstWhere(
+          (c) => c.name == selectedCityName,
+          orElse: () => cities.first,
+        );
 
   List<ServiceArea> areasForCity(String cityName) {
-    final city = cities.firstWhere(
-      (c) => c.name == cityName,
-      orElse: () => cities.first,
-    );
+    final city = cities.where((c) => c.name == cityName).firstOrNull;
+    if (city == null) return const [];
     return areas.where((a) => a.cityId == city.id && a.active).toList();
   }
 
   String areaLabelById(int areaId) {
     final found = areas.where((a) => a.id == areaId).firstOrNull;
     return found?.label ?? 'Area unavailable';
+  }
+
+  Map<int, int> get customerPlusPrices {
+    final map = <int, int>{};
+    for (final p in apiPlans) {
+      if (p.planCode == 'CUSTOMER_PLUS') {
+        map[p.termMonths] = p.netInr;
+      }
+    }
+    return map;
+  }
+
+  Map<String, List<int>> vendorPricingForType(String vendorType) {
+    final prefix = vendorType == 'AGENCY' ? 'AGENCY_' : 'PRO_';
+    final result = <String, List<int>>{};
+    for (final tier in ['REGULAR', 'PREMIUM']) {
+      final code = '$prefix$tier';
+      final label = tier == 'PREMIUM' ? 'Premium' : 'Regular';
+      final prices = <int>[];
+      for (final months in [1, 3, 12]) {
+        final match = apiPlans
+            .where((p) => p.planCode == code && p.termMonths == months)
+            .firstOrNull;
+        if (match != null) prices.add(match.netInr);
+      }
+      if (prices.isNotEmpty) {
+        result[label] = prices;
+      }
+    }
+    return result;
   }
 
   List<ServiceItem> get activeCategories {
@@ -115,22 +136,9 @@ class GumboxStore extends ChangeNotifier {
     }).toList();
   }
 
-  List<BookingRecord> get customerBookings => bookings
-      .where((b) => currentCustomer == null || b.customerId == currentCustomer!.id)
-      .toList();
+  List<BookingRecord> get customerBookings => bookings;
 
-  List<BookingRecord> get vendorJobs => bookings
-      .where((b) =>
-          b.vendorId == activeVendor.id &&
-          const [
-            'CONFIRMED',
-            'EN_ROUTE',
-            'IN_PROGRESS',
-            'COMPLETED',
-            'CANCELLED',
-            'NO_SHOW',
-          ].contains(b.status))
-      .toList();
+  List<BookingRecord> get vendorJobs => bookings;
 
   List<BookingRecord> filterBookings(List<BookingRecord> source) {
     return source.where((b) {
@@ -161,9 +169,7 @@ class GumboxStore extends ChangeNotifier {
         _ => 'customer/more',
       };
     }
-    if (vendorSubPage != null) {
-      return 'vendor/$vendorSubPage';
-    }
+    if (vendorSubPage != null) return 'vendor/$vendorSubPage';
     return switch (tabIndex) {
       0 => 'vendor/home',
       1 => 'vendor/jobs',
@@ -182,12 +188,6 @@ class GumboxStore extends ChangeNotifier {
     });
   }
 
-  void clearNotice() {
-    _noticeTimer?.cancel();
-    noticeMessage = null;
-    notifyListeners();
-  }
-
   void setTab(int index) {
     tabIndex = index;
     vendorSubPage = null;
@@ -204,6 +204,9 @@ class GumboxStore extends ChangeNotifier {
   void openCustomerRegister() {
     showCustomerRegister = true;
     notifyListeners();
+    if (!catalogueLoaded) {
+      loadPublicCatalogue();
+    }
   }
 
   void closeCustomerRegister() {
@@ -215,6 +218,9 @@ class GumboxStore extends ChangeNotifier {
     showVendorRegister = true;
     vendorResubmitting = resubmit;
     notifyListeners();
+    if (!catalogueLoaded) {
+      loadPublicCatalogue();
+    }
   }
 
   void closeVendorRegister() {
@@ -268,9 +274,13 @@ class GumboxStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  void switchDemoVendor(String vendorId) {
+  Future<void> selectVendor(String vendorId) async {
     currentVendorId = vendorId;
     notifyListeners();
+    if (isAuthenticated) {
+      await refreshVendorWorkspace();
+      await refreshBookings();
+    }
   }
 
   void _emit() => notifyListeners();
