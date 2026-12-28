@@ -83,10 +83,13 @@ void showBookingDetailSheet(
             ),
           );
         }
-        if (booking.extra?.status == 'PENDING') {
+        if (booking.extra?.status == 'PENDING' ||
+            booking.extra?.status == 'APPROVED') {
           actions.add(
             GumboxButton(
-              label: 'Review extra charge',
+              label: booking.extra?.status == 'APPROVED'
+                  ? 'Pay extra ${GumboxCopy.formatRupee(booking.extra!.amountInr)}'
+                  : 'Review extra charge',
               onPressed: () {
                 Navigator.of(ctx).pop();
                 showExtraChargeReviewSheet(
@@ -201,10 +204,61 @@ void showBookingDetailSheet(
           const SizedBox(height: 10),
           GumboxKeyValueList(rows: kvRows),
           if (booking.extra != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              'Extra charge: ${GumboxCopy.formatRupee(booking.extra!.amountInr)} · ${booking.extra!.status}',
-              style: const TextStyle(color: GumboxColors.muted, fontSize: 14),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: booking.extra!.status == 'PENDING'
+                    ? GumboxColors.pillWarmBg
+                    : GumboxColors.soft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: booking.extra!.status == 'PENDING'
+                      ? GumboxColors.accentWarmBorder
+                      : GumboxColors.line,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Extra charge',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                          color: GumboxColors.ink,
+                        ),
+                      ),
+                      GumboxPill(
+                        switch (booking.extra!.status) {
+                          'PENDING' => 'Pending approval',
+                          'APPROVED' => 'Approved · unpaid',
+                          'PAID' => 'Paid',
+                          'DECLINED' => 'Declined',
+                          _ => booking.extra!.status,
+                        },
+                        tone: booking.extra!.status == 'PENDING'
+                            ? GumboxPillTone.warm
+                            : (booking.extra!.status == 'DECLINED'
+                                ? GumboxPillTone.red
+                                : GumboxPillTone.normal),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  GumboxKeyValueList(
+                    rows: [
+                      ('Amount', GumboxCopy.formatRupee(booking.extra!.amountInr)),
+                      ('Reason', GumboxCopy.formatExtraReason(booking.extra!.reasonCode)),
+                      if (booking.extra!.notes.isNotEmpty)
+                        ('Vendor notes', booking.extra!.notes),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ],
           if (booking.rating != null) ...[
@@ -549,9 +603,24 @@ void showExtraChargeReviewSheet(
       builder: (ctx, setState) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            '${GumboxCopy.formatExtraReason(extra.reasonCode)} · ${GumboxCopy.formatRupee(extra.amountInr)} payable to ${booking.isDirect ? (booking.vendorName ?? 'Vendor') : 'Gumbox'}.',
-            style: const TextStyle(color: GumboxColors.ink, height: 1.45),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: GumboxColors.pillWarmBg,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: GumboxColors.accentWarmBorder),
+            ),
+            child: GumboxKeyValueList(
+              rows: [
+                ('Amount', GumboxCopy.formatRupee(extra.amountInr)),
+                ('Reason', GumboxCopy.formatExtraReason(extra.reasonCode)),
+                if (extra.notes.isNotEmpty) ('Vendor notes', extra.notes),
+                (
+                  'Payable to',
+                  booking.isDirect ? (booking.vendorName ?? 'Vendor') : 'Gumbox',
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -627,6 +696,99 @@ void showExtraChargeReviewSheet(
   );
 }
 
+Future<void> showPendingReviewDialog(
+  BuildContext context, {
+  required GumboxStore store,
+  required BookingRecord booking,
+  required VoidCallback onReviewLater,
+  required VoidCallback onRateNow,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: GumboxColors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
+      title: Column(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: const BoxDecoration(
+              color: GumboxColors.soft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.star_rounded,
+              color: GumboxColors.leaf,
+              size: 28,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'How was your service?',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: GumboxColors.ink,
+              letterSpacing: -0.3,
+            ),
+          ),
+        ],
+      ),
+      content: Text(
+        '${booking.serviceName} (${booking.bookingCode})'
+        '${booking.vendorName != null ? ' by ${booking.vendorName}' : ''} '
+        'is completed. Please take a moment to rate your experience.',
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 13.5,
+          color: GumboxColors.muted,
+          height: 1.45,
+        ),
+      ),
+      actions: [
+        Row(
+          children: [
+            Expanded(
+              child: GumboxButton(
+                label: 'Review later',
+                variant: GumboxButtonVariant.secondary,
+                fullWidth: true,
+                onPressed: () {
+                  onReviewLater();
+                  Navigator.of(ctx).pop();
+                },
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: GumboxButton(
+                label: 'Rate now',
+                fullWidth: true,
+                onPressed: () {
+                  onRateNow();
+                  Navigator.of(ctx).pop();
+                  showRateServiceSheet(
+                    context,
+                    store: store,
+                    booking: booking,
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
 void showRateServiceSheet(
   BuildContext context, {
   required GumboxStore store,
@@ -634,6 +796,13 @@ void showRateServiceSheet(
 }) {
   int rating = 5;
   final commentCtrl = TextEditingController();
+  const labels = {
+    1: 'Very poor',
+    2: 'Poor',
+    3: 'Okay',
+    4: 'Good',
+    5: 'Excellent',
+  };
   showGumboxSheet<void>(
     context,
     title: 'Rate your service',
@@ -641,29 +810,51 @@ void showRateServiceSheet(
       builder: (ctx, setState) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          GumboxField(
-            label: 'Rating',
-            child: GumboxDropdown<int>(
-              value: rating,
-              items: const [
-                DropdownMenuItem(value: 5, child: Text('5 · Excellent')),
-                DropdownMenuItem(value: 4, child: Text('4 · Good')),
-                DropdownMenuItem(value: 3, child: Text('3 · Okay')),
-                DropdownMenuItem(value: 2, child: Text('2 · Poor')),
-                DropdownMenuItem(value: 1, child: Text('1 · Very poor')),
-              ],
-              onChanged: (v) {
-                if (v != null) setState(() => rating = v);
-              },
+          Text(
+            '${booking.serviceName} · ${booking.bookingCode}'
+            '${booking.vendorName != null ? ' · ${booking.vendorName}' : ''}',
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: GumboxColors.muted,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(5, (index) {
+              final star = index + 1;
+              final filled = star <= rating;
+              return IconButton(
+                onPressed: () => setState(() => rating = star),
+                iconSize: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                icon: Icon(
+                  filled ? Icons.star_rounded : Icons.star_outline_rounded,
+                  color: filled ? GumboxColors.leaf : GumboxColors.line,
+                ),
+              );
+            }),
+          ),
+          Text(
+            '$rating / 5 · ${labels[rating] ?? ''}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              color: GumboxColors.leaf,
+            ),
+          ),
+          const SizedBox(height: 14),
           GumboxField(
             label: 'Comment (optional)',
             child: TextField(
               controller: commentCtrl,
               maxLines: 3,
               maxLength: 500,
+              decoration: const InputDecoration(
+                hintText: 'Share a quick note about the visit…',
+              ),
             ),
           ),
           const SizedBox(height: 12),

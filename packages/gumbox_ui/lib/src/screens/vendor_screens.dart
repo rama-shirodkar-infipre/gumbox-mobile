@@ -370,7 +370,7 @@ class VendorAvailabilityScreen extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                '${sched.startLocal}–${sched.endLocal} IST · ${sched.isoWeekdays.length} working days · ${sched.allowImmediate ? 'Immediate bookings on' : 'Scheduled bookings only'}',
+                '${GumboxCopy.formatLocalTime12(sched.startLocal)}–${GumboxCopy.formatLocalTime12(sched.endLocal)} IST · ${sched.isoWeekdays.length} working days · ${sched.allowImmediate ? 'Immediate bookings on' : 'Scheduled bookings only'}',
                 style: const TextStyle(color: GumboxColors.muted, height: 1.45),
               ),
               const SizedBox(height: 12),

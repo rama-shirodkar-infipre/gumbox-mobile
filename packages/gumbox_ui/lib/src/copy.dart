@@ -182,6 +182,20 @@ class GumboxCopy {
     return '$hour12:${minute.toString().padLeft(2, '0')} $period';
   }
 
+  static String formatTime12Ist(DateTime dt) {
+    final ist = dt.toUtc().add(const Duration(hours: 5, minutes: 30));
+    return formatTime12(ist.hour, ist.minute);
+  }
+
+  static String formatLocalTime12(String hhmm) {
+    final parts = hhmm.trim().split(':');
+    if (parts.length < 2) return hhmm;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null) return hhmm;
+    return formatTime12(h, m);
+  }
+
   static String formatDateKey(DateTime dt) {
     final ist = dt.toUtc().add(const Duration(hours: 5, minutes: 30));
     return '${ist.year.toString().padLeft(4, '0')}-'

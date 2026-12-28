@@ -240,7 +240,22 @@ extension GumboxStoreAuth on GumboxStore {
     await loadPublicCatalogue();
 
     if (!isVendor) {
-      final defaultCity = cities.isNotEmpty ? cities.first : null;
+      final addrRows = await api.fetchAddresses();
+      addresses = addrRows.map(CustomerAddress.fromJson).toList();
+
+      PilotCity? defaultCity;
+      if (addresses.isNotEmpty) {
+        final addrArea = areas
+            .where((a) => a.id == addresses.first.areaId)
+            .firstOrNull;
+        if (addrArea != null) {
+          defaultCity = cities
+              .where((c) => c.id == addrArea.cityId)
+              .firstOrNull;
+        }
+      }
+      defaultCity ??= cities.isNotEmpty ? cities.first : null;
+
       currentCustomer = CustomerProfile(
         id: me['id'].toString(),
         name: (me['display_name'] ?? 'Customer').toString(),
@@ -252,8 +267,6 @@ extension GumboxStoreAuth on GumboxStore {
       if (defaultCity != null) {
         selectedCityName = defaultCity.name;
       }
-      final addrRows = await api.fetchAddresses();
-      addresses = addrRows.map(CustomerAddress.fromJson).toList();
       final planRows = await api.fetchPlans();
       apiPlans = planRows.map(PlanPriceOption.fromJson).toList();
     } else {
@@ -403,6 +416,31 @@ extension GumboxStoreAuth on GumboxStore {
     }
   }
 
+  DateTime _parseUtcDateTime(dynamic raw) {
+    final s = (raw ?? '').toString().trim();
+    if (s.isEmpty) return DateTime.now().toUtc();
+    final hasZone = s.endsWith('Z') ||
+        s.endsWith('z') ||
+        RegExp(r'[+-]\d{2}:\d{2}$').hasMatch(s);
+    final normalized = s.replaceFirst(' ', 'T');
+    return DateTime.tryParse(hasZone ? normalized : '${normalized}Z') ??
+        DateTime.now().toUtc();
+  }
+
+  BookingExtra? _parseBookingExtra(dynamic raw) {
+    if (raw is! Map) return null;
+    final m = raw.cast<String, dynamic>();
+    final payStatus = (m['payment_status'] ?? '').toString().toUpperCase();
+    final rawStatus = (m['status'] ?? 'PENDING').toString().toUpperCase();
+    return BookingExtra(
+      id: (m['id'] ?? '').toString(),
+      amountInr: (((m['amount_minor'] as num?) ?? 0) / 100).round(),
+      reasonCode: (m['reason_code'] ?? 'PART').toString(),
+      status: payStatus == 'CAPTURED' ? 'PAID' : rawStatus,
+      notes: (m['notes'] ?? '').toString(),
+    );
+  }
+
   Future<void> refreshBookings() async {
     if (isVendor && activeVendor == null) {
       bookings = [];
@@ -413,30 +451,56 @@ extension GumboxStoreAuth on GumboxStore {
         ? await api.fetchVendorJobs(activeVendor!.id)
         : await api.fetchBookings();
     bookings = rows.map((row) {
-      final slot = DateTime.tryParse(
-            (row['slot_start'] ?? row['scheduled_start_at'] ?? '').toString(),
-          ) ??
-          DateTime.now();
+      final slot = _parseUtcDateTime(
+        row['slot_start'] ?? row['scheduled_start_at'],
+      );
       final totalMinor = (row['total_minor'] ?? row['quote_minor'] ?? 0) as num;
+      final areaId = (row['area_id'] as num?)?.toInt() ??
+          (areas.isNotEmpty ? areas.first.id : 0);
+      final areaObj = areas.where((a) => a.id == areaId).firstOrNull;
+      final cityName = (row['city_name'] ?? '').toString().isNotEmpty
+          ? row['city_name'].toString()
+          : (areaObj != null
+              ? (cities.where((c) => c.id == areaObj.cityId).firstOrNull?.name ??
+                  selectedCityName)
+              : selectedCityName);
+      final areaLabel = (row['area_label'] ?? '').toString().isNotEmpty
+          ? row['area_label'].toString()
+          : (areaObj?.label ?? cityName);
+      final pStatus = (row['payment_status'] ?? '').toString().toUpperCase();
+
       return BookingRecord(
         id: row['id'].toString(),
         bookingCode: (row['booking_code'] ?? row['id']).toString(),
-        serviceId: services.isNotEmpty ? services.first.id : 0,
-        serviceCode: 'grid',
+        serviceId: (row['service_id'] as num?)?.toInt() ??
+            (services.isNotEmpty ? services.first.id : 0),
+        serviceCode: (row['service_code'] ?? 'grid').toString(),
         serviceName: (row['service_name'] ?? 'Home service').toString(),
         serviceDescription: '',
-        cityName: selectedCityName,
-        areaId: areas.isNotEmpty ? areas.first.id : 0,
-        areaLabel: areas.isNotEmpty ? areas.first.label : selectedCityName,
+        cityName: cityName,
+        areaId: areaId,
+        areaLabel: areaLabel,
         customerId: currentCustomer?.id ?? '',
-        customerName: currentCustomer?.name ?? 'Customer',
+        customerName:
+            (row['customer_name'] ?? currentCustomer?.name ?? 'Customer')
+                .toString(),
         vendorId: isVendor ? activeVendor?.id : null,
+        vendorName: row['vendor_name']?.toString(),
         status: (row['status'] ?? 'CONFIRMED').toString(),
         mode: (row['mode'] ?? 'LATER').toString(),
         tier: (row['tier'] ?? 'REGULAR').toString(),
         slotStart: slot,
-        durationMinutes: 60,
+        durationMinutes: (row['duration_minutes'] as num?)?.toInt() ?? 60,
         amountInr: (totalMinor / 100).round(),
+        payeeMode: (row['payee_mode'] ?? 'PLATFORM').toString(),
+        paid: pStatus == 'CAPTURED',
+        addressLine: (row['address_line'] ?? '').toString(),
+        landmark: (row['landmark'] ?? '').toString(),
+        accessNotes: (row['access_notes'] ?? '').toString(),
+        contactMobile: (row['contact_mobile'] ?? '').toString(),
+        instructions: (row['service_instructions'] ?? '').toString(),
+        extra: _parseBookingExtra(row['extra']),
+        rating: (row['rating'] as num?)?.toInt(),
         version: (row['version'] as num?)?.toInt() ?? 1,
       );
     }).toList();

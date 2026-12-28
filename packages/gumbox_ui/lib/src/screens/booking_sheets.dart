@@ -17,16 +17,20 @@ class GumboxBookingCard extends StatelessWidget {
     required this.isVendor,
     required this.onViewDetails,
     this.onPayNow,
+    this.onReviewExtra,
   });
 
   final BookingRecord booking;
   final bool isVendor;
   final VoidCallback onViewDetails;
   final VoidCallback? onPayNow;
+  final VoidCallback? onReviewExtra;
 
   @override
   Widget build(BuildContext context) {
+    final hasPendingExtra = booking.extra?.status == 'PENDING';
     final canPay = !isVendor && booking.needsPayment && onPayNow != null;
+    final canReviewExtra = !isVendor && hasPendingExtra;
     final subtitleParts = [
       GumboxCopy.formatDateTimeIst(booking.slotStart),
       booking.areaLabel,
@@ -103,17 +107,49 @@ class GumboxBookingCard extends StatelessWidget {
               height: 1.4,
             ),
           ),
+          if (hasPendingExtra) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: GumboxColors.pillWarmBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: GumboxColors.accentWarmBorder),
+              ),
+              child: Text(
+                'Extra charge requested: ${GumboxCopy.formatRupee(booking.extra!.amountInr)} · '
+                '${GumboxCopy.formatExtraReason(booking.extra!.reasonCode)}'
+                '${booking.extra!.notes.isNotEmpty ? ' — "${booking.extra!.notes}"' : ''}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: GumboxColors.pillWarmInk,
+                  fontWeight: FontWeight.w700,
+                  height: 1.35,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                GumboxCopy.formatRupee(booking.totalInr),
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    GumboxCopy.formatRupee(booking.totalInr),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.4,
+                    ),
+                  ),
+                  if (booking.paid && !booking.refunded) ...[
+                    const SizedBox(width: 6),
+                    const GumboxPill('Paid'),
+                  ],
+                ],
               ),
               Wrap(
                 spacing: 6,
@@ -124,7 +160,13 @@ class GumboxBookingCard extends StatelessWidget {
                     compact: true,
                     onPressed: onViewDetails,
                   ),
-                  if (canPay)
+                  if (canReviewExtra)
+                    GumboxButton(
+                      label: 'Review ${GumboxCopy.formatRupee(booking.extra!.amountInr)}',
+                      compact: true,
+                      onPressed: onReviewExtra ?? onViewDetails,
+                    )
+                  else if (canPay)
                     GumboxButton(
                       label: 'Pay now',
                       compact: true,
@@ -320,6 +362,30 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
           },
         ),
         const SizedBox(height: 12),
+        if (widget.existing == null && widget.store.cities.length > 1) ...[
+          GumboxField(
+            label: 'City',
+            child: GumboxDropdown<String>(
+              value: _cityName,
+              items: widget.store.cities
+                  .map((c) => DropdownMenuItem(value: c.name, child: Text(c.name)))
+                  .toList(),
+              onChanged: (v) {
+                if (v == null || v == _cityName) return;
+                final nextAreas = widget.store.areasForCity(v);
+                setState(() {
+                  _cityName = v;
+                  _areaId = nextAreas.isNotEmpty ? nextAreas.first.id : _areaId;
+                  _selectedSlot = null;
+                  _clearQuote();
+                });
+                widget.store.setCity(v);
+                _loadLiveSlots();
+              },
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         GumboxField(
           label: 'Service area',
           child: GumboxDropdown<int>(
@@ -415,10 +481,7 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
                             .map((m) => DropdownMenuItem(
                                   value: m.slotStart,
                                   child: Text(
-                                    GumboxCopy.formatTime12(
-                                      m.slotStart.hour,
-                                      m.slotStart.minute,
-                                    ),
+                                    '${GumboxCopy.formatTime12Ist(m.slotStart)} IST',
                                   ),
                                 ))
                             .toList(),
@@ -456,7 +519,7 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
           ),
           child: Text(
             chosen != null
-                ? '${chosen.vendorName} · ${GumboxCopy.formatTime12(chosen.slotStart.hour, chosen.slotStart.minute)} · ${widget.service.durationMinutes} min'
+                ? '${chosen.vendorName} · ${GumboxCopy.formatTime12Ist(chosen.slotStart)} IST · ${widget.service.durationMinutes} min'
                 : (_mode == 'NOW'
                     ? 'No immediate visits available. Choose Book for later.'
                     : 'No available visits on this date. Try another day or area.'),

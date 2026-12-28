@@ -483,6 +483,8 @@ class CustomerBookingsScreen extends StatelessWidget {
                   showBookingDetailSheet(context, store: store, booking: b),
               onPayNow: () =>
                   showBookingCheckoutSheet(context, store: store, booking: b),
+              onReviewExtra: () =>
+                  showExtraChargeReviewSheet(context, store: store, booking: b),
             ),
             const SizedBox(height: 8),
           ],

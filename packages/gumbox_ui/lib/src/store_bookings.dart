@@ -200,8 +200,39 @@ extension GumboxStoreBookings on GumboxStore {
       booking.status = (d['status'] ?? booking.status).toString();
       booking.version = (d['version'] as num?)?.toInt() ?? booking.version;
       booking.payeeMode = (d['payee_mode'] ?? booking.payeeMode).toString();
-      final pStatus = (d['payment_status'] ?? '').toString();
-      if (pStatus == 'CAPTURED') booking.paid = true;
+      if (d['slot_start'] != null) {
+        booking.slotStart = _parseUtcDateTime(d['slot_start']);
+      }
+      if ((d['city_name'] ?? '').toString().isNotEmpty) {
+        booking.cityName = d['city_name'].toString();
+      }
+      if ((d['area_label'] ?? '').toString().isNotEmpty) {
+        booking.areaLabel = d['area_label'].toString();
+      }
+      if (d['vendor_name'] != null) {
+        booking.vendorName = d['vendor_name'].toString();
+      }
+      if ((d['address_line'] ?? '').toString().isNotEmpty) {
+        booking.addressLine = d['address_line'].toString();
+      }
+      if ((d['landmark'] ?? '').toString().isNotEmpty) {
+        booking.landmark = d['landmark'].toString();
+      }
+      if ((d['access_notes'] ?? '').toString().isNotEmpty) {
+        booking.accessNotes = d['access_notes'].toString();
+      }
+      if ((d['contact_mobile'] ?? '').toString().isNotEmpty) {
+        booking.contactMobile = d['contact_mobile'].toString();
+      }
+      if ((d['service_instructions'] ?? '').toString().isNotEmpty) {
+        booking.instructions = d['service_instructions'].toString();
+      }
+      final pStatus = (d['payment_status'] ?? '').toString().toUpperCase();
+      booking.paid = pStatus == 'CAPTURED';
+      if (d['rating'] != null) {
+        booking.rating = (d['rating'] as num).toInt();
+      }
+      booking.extra = _parseBookingExtra(d['extra']);
       final events =
           ((d['events'] as List?) ?? []).cast<Map<String, dynamic>>();
       if (events.isNotEmpty) {
@@ -370,10 +401,12 @@ extension GumboxStoreBookings on GumboxStore {
   }) async {
     if (booking.extra == null) return;
     try {
-      await api.decideExtraCharge(
-        extraId: booking.extra!.id,
-        decision: 'APPROVED',
-      );
+      if (booking.extra!.status == 'PENDING') {
+        await api.decideExtraCharge(
+          extraId: booking.extra!.id,
+          decision: 'APPROVED',
+        );
+      }
       final checkout = await api.createPaymentCheckout(
         purpose: 'EXTRA',
         targetId: booking.extra!.id,

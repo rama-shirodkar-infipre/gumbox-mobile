@@ -22,11 +22,15 @@ class GumboxApp extends StatefulWidget {
 
 class _GumboxAppState extends State<GumboxApp> {
   late final GumboxStore _store;
+  final GlobalKey<NavigatorState> _navKey = GlobalKey<NavigatorState>();
+  final Set<String> _dismissedReviewPrompts = {};
+  bool _reviewDialogOpen = false;
 
   @override
   void initState() {
     super.initState();
     _store = GumboxStore(isVendor: widget.isVendor);
+    _store.addListener(_onStoreChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _store.restoreSession();
     });
@@ -34,8 +38,46 @@ class _GumboxAppState extends State<GumboxApp> {
 
   @override
   void dispose() {
+    _store.removeListener(_onStoreChanged);
     _store.dispose();
     super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!_store.isAuthenticated) {
+      _dismissedReviewPrompts.clear();
+      return;
+    }
+    if (_store.isVendor ||
+        _store.isRestoringSession ||
+        _store.showCustomerRegister ||
+        _reviewDialogOpen) {
+      return;
+    }
+    final pending = _store.customerBookings
+        .where((b) =>
+            b.status == 'COMPLETED' &&
+            b.rating == null &&
+            !_dismissedReviewPrompts.contains(b.id))
+        .firstOrNull;
+    if (pending == null) return;
+
+    _reviewDialogOpen = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final navCtx = _navKey.currentContext;
+      if (!mounted || navCtx == null) {
+        _reviewDialogOpen = false;
+        return;
+      }
+      await showPendingReviewDialog(
+        navCtx,
+        store: _store,
+        booking: pending,
+        onReviewLater: () => _dismissedReviewPrompts.add(pending.id),
+        onRateNow: () => _dismissedReviewPrompts.add(pending.id),
+      );
+      _reviewDialogOpen = false;
+    });
   }
 
   Future<void> _onRefresh() async {
@@ -77,6 +119,7 @@ class _GumboxAppState extends State<GumboxApp> {
   Widget build(BuildContext context) {
     final isVendor = widget.isVendor;
     return MaterialApp(
+      navigatorKey: _navKey,
       debugShowCheckedModeBanner: false,
       title: isVendor ? 'Gumbox | Vendor app' : 'Gumbox | Customer app',
       theme: buildGumboxTheme(),
