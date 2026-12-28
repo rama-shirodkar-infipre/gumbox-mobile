@@ -429,6 +429,8 @@ class BookingRecord {
     required this.customerName,
     this.vendorId,
     this.vendorName,
+    this.vendorAvgRating,
+    this.vendorReviewCount = 0,
     required this.status,
     required this.mode,
     required this.tier,
@@ -471,6 +473,8 @@ class BookingRecord {
   final String customerName;
   String? vendorId;
   String? vendorName;
+  double? vendorAvgRating;
+  int vendorReviewCount;
   String status; // UNMATCHED / CONFIRMED / EN_ROUTE / IN_PROGRESS / COMPLETED / CANCELLED / REJECTED / NO_SHOW
   String mode; // NOW / LATER
   String tier; // REGULAR / PREMIUM
@@ -627,12 +631,16 @@ class AvailableSlotMatch {
     required this.vendorId,
     required this.vendorName,
     required this.amountInr,
+    this.vendorAvgRating,
+    this.vendorReviewCount = 0,
   });
 
   final DateTime slotStart;
   final String vendorId;
   final String vendorName;
   final int amountInr;
+  final double? vendorAvgRating;
+  final int vendorReviewCount;
 }
 
 class VendorEarningRow {
@@ -685,6 +693,8 @@ class BookingQuote {
     required this.expiresAt,
     required this.vendorId,
     required this.vendorName,
+    this.vendorAvgRating,
+    this.vendorReviewCount = 0,
     required this.slotStart,
     required this.baseInr,
     required this.discountInr,
@@ -696,6 +706,8 @@ class BookingQuote {
   final DateTime expiresAt;
   final String vendorId;
   final String vendorName;
+  final double? vendorAvgRating;
+  final int vendorReviewCount;
   final DateTime slotStart;
   final int baseInr;
   final int discountInr;
@@ -719,6 +731,9 @@ class BookingQuote {
             DateTime.now().add(const Duration(minutes: 2)),
         vendorId: (json['vendor_id'] ?? '').toString(),
         vendorName: (json['vendor_name'] ?? 'Assigned vendor').toString(),
+        vendorAvgRating: (json['vendor_avg_rating'] as num?)?.toDouble(),
+        vendorReviewCount:
+            (json['vendor_review_count'] as num?)?.toInt() ?? 0,
         slotStart: DateTime.tryParse((json['slot_start'] ?? '').toString()) ??
             DateTime.now(),
         baseInr: (((json['base_minor'] as num?) ?? 0) / 100).round(),
@@ -726,4 +741,107 @@ class BookingQuote {
         totalInr: (((json['total_minor'] as num?) ?? 0) / 100).round(),
         payeeMode: (json['payee_mode'] ?? 'PLATFORM').toString(),
       );
+}
+
+class VendorReviewItem {
+  VendorReviewItem({
+    required this.score,
+    required this.comment,
+    required this.serviceName,
+    required this.customerName,
+    this.createdAt,
+  });
+
+  final int score;
+  final String comment;
+  final String serviceName;
+  final String customerName;
+  final DateTime? createdAt;
+
+  factory VendorReviewItem.fromJson(Map<String, dynamic> json) =>
+      VendorReviewItem(
+        score: (json['score'] as num?)?.toInt() ?? 0,
+        comment: (json['comment'] ?? '').toString(),
+        serviceName: (json['service_name'] ?? 'Service').toString(),
+        customerName: (json['customer_name'] ?? 'Customer').toString(),
+        createdAt: json['created_at'] == null
+            ? null
+            : DateTime.tryParse(json['created_at'].toString()),
+      );
+}
+
+class VendorPublicProfile {
+  VendorPublicProfile({
+    required this.id,
+    required this.businessName,
+    required this.vendorType,
+    required this.experienceYears,
+    required this.teamSize,
+    required this.description,
+    required this.languages,
+    this.website,
+    required this.cityName,
+    required this.areaLabel,
+    required this.isOnline,
+    required this.completedJobs,
+    this.avgRating,
+    required this.reviewCount,
+    required this.ratingBreakdown,
+    required this.services,
+    required this.reviews,
+  });
+
+  final String id;
+  final String businessName;
+  final String vendorType;
+  final int experienceYears;
+  final int teamSize;
+  final String description;
+  final String languages;
+  final String? website;
+  final String cityName;
+  final String areaLabel;
+  final bool isOnline;
+  final int completedJobs;
+  final double? avgRating;
+  final int reviewCount;
+  final Map<int, int> ratingBreakdown;
+  final List<String> services;
+  final List<VendorReviewItem> reviews;
+
+  String get displayType =>
+      vendorType.toUpperCase() == 'AGENCY' ? 'Agency' : 'Professional';
+
+  factory VendorPublicProfile.fromJson(Map<String, dynamic> json) {
+    final rawBreakdown =
+        (json['rating_breakdown'] as Map?)?.cast<String, dynamic>() ?? {};
+    final breakdown = <int, int>{};
+    for (var s = 5; s >= 1; s--) {
+      breakdown[s] = (rawBreakdown['$s'] as num?)?.toInt() ?? 0;
+    }
+    return VendorPublicProfile(
+      id: (json['id'] ?? '').toString(),
+      businessName: (json['business_name'] ?? 'Vendor').toString(),
+      vendorType: (json['vendor_type'] ?? 'PROFESSIONAL').toString(),
+      experienceYears: (json['experience_years'] as num?)?.toInt() ?? 0,
+      teamSize: (json['team_size'] as num?)?.toInt() ?? 1,
+      description: (json['description'] ?? '').toString(),
+      languages: (json['languages'] ?? '').toString(),
+      website: json['website']?.toString(),
+      cityName: (json['city_name'] ?? '').toString(),
+      areaLabel: (json['area_label'] ?? '').toString(),
+      isOnline: json['is_online'] == true,
+      completedJobs: (json['completed_jobs'] as num?)?.toInt() ?? 0,
+      avgRating: (json['avg_rating'] as num?)?.toDouble(),
+      reviewCount: (json['review_count'] as num?)?.toInt() ?? 0,
+      ratingBreakdown: breakdown,
+      services: ((json['services'] as List?) ?? [])
+          .map((e) => e.toString())
+          .toList(),
+      reviews: ((json['reviews'] as List?) ?? [])
+          .cast<Map<String, dynamic>>()
+          .map(VendorReviewItem.fromJson)
+          .toList(),
+    );
+  }
 }

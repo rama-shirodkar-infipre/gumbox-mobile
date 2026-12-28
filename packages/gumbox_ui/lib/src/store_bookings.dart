@@ -24,11 +24,24 @@ extension GumboxStoreBookings on GumboxStore {
                 vendorId: (r['vendor_id'] ?? '').toString(),
                 vendorName: (r['vendor_name'] ?? 'Assigned vendor').toString(),
                 amountInr: (((r['amount_minor'] as num?) ?? 0) / 100).round(),
+                vendorAvgRating: (r['vendor_avg_rating'] as num?)?.toDouble(),
+                vendorReviewCount:
+                    (r['vendor_review_count'] as num?)?.toInt() ?? 0,
               ))
           .toList();
     } on GumboxApiException catch (e) {
       showNotice(e.message);
       return const [];
+    }
+  }
+
+  Future<VendorPublicProfile?> fetchVendorPublicProfile(String vendorId) async {
+    try {
+      final raw = await api.fetchVendorPublicProfile(vendorId);
+      return VendorPublicProfile.fromJson(raw);
+    } on GumboxApiException catch (e) {
+      showNotice(e.message);
+      return null;
     }
   }
 
@@ -209,8 +222,17 @@ extension GumboxStoreBookings on GumboxStore {
       if ((d['area_label'] ?? '').toString().isNotEmpty) {
         booking.areaLabel = d['area_label'].toString();
       }
+      if (d['vendor_id'] != null && !isVendor) {
+        booking.vendorId = d['vendor_id'].toString();
+      }
       if (d['vendor_name'] != null) {
         booking.vendorName = d['vendor_name'].toString();
+      }
+      if (d['vendor_avg_rating'] != null) {
+        booking.vendorAvgRating = (d['vendor_avg_rating'] as num).toDouble();
+      }
+      if (d['vendor_review_count'] != null) {
+        booking.vendorReviewCount = (d['vendor_review_count'] as num).toInt();
       }
       if ((d['address_line'] ?? '').toString().isNotEmpty) {
         booking.addressLine = d['address_line'].toString();

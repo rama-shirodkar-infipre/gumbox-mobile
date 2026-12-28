@@ -576,8 +576,13 @@ extension GumboxStoreAuth on GumboxStore {
         customerName:
             (row['customer_name'] ?? currentCustomer?.name ?? 'Customer')
                 .toString(),
-        vendorId: isVendor ? activeVendor?.id : null,
+        vendorId: isVendor
+            ? activeVendor?.id
+            : row['vendor_id']?.toString(),
         vendorName: row['vendor_name']?.toString(),
+        vendorAvgRating: (row['vendor_avg_rating'] as num?)?.toDouble(),
+        vendorReviewCount:
+            (row['vendor_review_count'] as num?)?.toInt() ?? 0,
         status: (row['status'] ?? 'CONFIRMED').toString(),
         mode: (row['mode'] ?? 'LATER').toString(),
         tier: (row['tier'] ?? 'REGULAR').toString(),

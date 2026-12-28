@@ -539,6 +539,11 @@ class GumboxApiClient {
     return await _request('GET', '/vendors/$vendorId') as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> fetchVendorPublicProfile(String vendorId) async {
+    return await _request('GET', '/vendors/$vendorId/public-profile')
+        as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> createVendor(Map<String, dynamic> payload) async {
     return await _request('POST', '/vendors', body: payload)
         as Map<String, dynamic>;

@@ -25,7 +25,13 @@ void showBookingDetailSheet(
           'Visit',
           '${GumboxCopy.formatDateTimeIst(booking.slotStart)} · ${booking.areaLabel}',
         ),
-        ('Vendor', booking.vendorName ?? 'Unassigned'),
+        (
+          'Vendor',
+          booking.vendorName == null
+              ? 'Unassigned'
+              : '${booking.vendorName!}'
+                  '${booking.vendorAvgRating != null ? ' · ★ ${booking.vendorAvgRating!.toStringAsFixed(1)} (${booking.vendorReviewCount})' : ''}',
+        ),
         if (isVendor) ('Customer', booking.customerName),
         if (booking.addressLine.isNotEmpty) ('Service address', addressDetails),
         if (booking.contactMobile.isNotEmpty)
@@ -203,6 +209,59 @@ void showBookingDetailSheet(
           GumboxStatusStepper(status: booking.status),
           const SizedBox(height: 10),
           GumboxKeyValueList(rows: kvRows),
+          if (!isVendor &&
+              booking.vendorId != null &&
+              booking.vendorName != null) ...[
+            const SizedBox(height: 8),
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => showVendorPublicProfileSheet(
+                context,
+                store: store,
+                vendorId: booking.vendorId!,
+                fallbackName: booking.vendorName,
+              ),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: GumboxColors.soft,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: GumboxColors.line),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      size: 18,
+                      color: GumboxColors.leaf,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        booking.vendorAvgRating != null
+                            ? '${booking.vendorName} · ${booking.vendorAvgRating!.toStringAsFixed(1)} (${booking.vendorReviewCount} ${booking.vendorReviewCount == 1 ? 'review' : 'reviews'})'
+                            : '${booking.vendorName} · New vendor',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: GumboxColors.ink,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      'View profile',
+                      style: TextStyle(
+                        color: GumboxColors.leaf,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           if (booking.extra != null) ...[
             const SizedBox(height: 12),
             Container(

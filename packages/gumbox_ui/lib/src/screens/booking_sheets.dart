@@ -8,6 +8,7 @@ import '../widgets.dart';
 
 
 part 'booking_detail_sheets.dart';
+part 'vendor_public_profile_sheet.dart';
 
 /// Shared booking card matching `.phone-frame .booking-card` in Gumbox_UI_Source.
 class GumboxBookingCard extends StatelessWidget {
@@ -31,10 +32,14 @@ class GumboxBookingCard extends StatelessWidget {
     final hasPendingExtra = booking.extra?.status == 'PENDING';
     final canPay = !isVendor && booking.needsPayment && onPayNow != null;
     final canReviewExtra = !isVendor && hasPendingExtra;
+    final vendorRating = booking.vendorAvgRating == null
+        ? null
+        : '★ ${booking.vendorAvgRating!.toStringAsFixed(1)}';
     final subtitleParts = [
       GumboxCopy.formatDateTimeIst(booking.slotStart),
       booking.areaLabel,
-      if (!isVendor && booking.vendorName != null) booking.vendorName!,
+      if (!isVendor && booking.vendorName != null)
+        '${booking.vendorName!}${vendorRating != null ? ' ($vendorRating)' : ''}',
     ];
 
     final accentColor = switch (booking.status) {
@@ -528,14 +533,55 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
             color: GumboxColors.visitSummaryBg,
             borderRadius: BorderRadius.circular(9),
           ),
-          child: Text(
-            chosen != null
-                ? '${chosen.vendorName} · ${GumboxCopy.formatTime12Ist(chosen.slotStart)} IST · ${_service.durationMinutes} min (+${_service.bufferMinutes}m buffer)'
-                : (_mode == 'NOW'
-                    ? 'No immediate visits available. Choose Book for later.'
-                    : 'No available visits on this date. Try another day or area.'),
-            style: const TextStyle(fontSize: 13.5, color: GumboxColors.ink),
-          ),
+          child: chosen != null
+              ? Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${chosen.vendorName}'
+                        '${chosen.vendorAvgRating != null ? ' · ★ ${chosen.vendorAvgRating!.toStringAsFixed(1)} (${chosen.vendorReviewCount})' : ''}'
+                        ' · ${GumboxCopy.formatTime12Ist(chosen.slotStart)} IST · ${_service.durationMinutes} min (+${_service.bufferMinutes}m buffer)',
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          color: GumboxColors.ink,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => showVendorPublicProfileSheet(
+                        context,
+                        store: widget.store,
+                        vendorId: chosen.vendorId,
+                        fallbackName: chosen.vendorName,
+                      ),
+                      child: const Text(
+                        'Profile',
+                        style: TextStyle(
+                          color: GumboxColors.leaf,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(
+                  _mode == 'NOW'
+                      ? 'No immediate visits available. Choose Book for later.'
+                      : 'No available visits on this date. Try another day or area.',
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    color: GumboxColors.ink,
+                  ),
+                ),
         ),
         if (widget.existing == null) ...[
           const SizedBox(height: 12),
@@ -674,7 +720,11 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
                 const SizedBox(height: 8),
                 GumboxKeyValueList(
                   rows: [
-                    ('Vendor', _quote!.vendorName),
+                    (
+                      'Vendor',
+                      '${_quote!.vendorName}'
+                          '${_quote!.vendorAvgRating != null ? ' · ★ ${_quote!.vendorAvgRating!.toStringAsFixed(1)} (${_quote!.vendorReviewCount})' : ' · New'}',
+                    ),
                     ('Visit time', GumboxCopy.formatDateTimeIst(_quote!.slotStart)),
                     ('Payee', _quote!.payeeLabel),
                     ('Base price', GumboxCopy.formatRupee(_quote!.baseInr)),
@@ -685,6 +735,36 @@ class _BookingFormBodyState extends State<_BookingFormBody> {
                       ),
                     ('Total', GumboxCopy.formatRupee(_quote!.totalInr)),
                   ],
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () => showVendorPublicProfileSheet(
+                      context,
+                      store: widget.store,
+                      vendorId: _quote!.vendorId,
+                      fallbackName: _quote!.vendorName,
+                    ),
+                    icon: const Icon(
+                      Icons.storefront_outlined,
+                      size: 16,
+                      color: GumboxColors.leaf,
+                    ),
+                    label: const Text(
+                      'View vendor profile & reviews',
+                      style: TextStyle(
+                        color: GumboxColors.leaf,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),

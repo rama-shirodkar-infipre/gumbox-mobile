@@ -21,10 +21,12 @@ class CustomerExploreScreen extends StatefulWidget {
 
 class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
   final _searchCtrl = TextEditingController();
+  final _searchFocus = FocusNode();
 
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -33,10 +35,13 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
     final store = widget.store;
     final categories = store.activeCategories;
     final filtered = store.filteredServices;
-    final shown = filtered.take(store.serviceLimit).toList();
+    final isSearching = store.searchQuery.trim().isNotEmpty;
+    final shown = isSearching
+        ? filtered
+        : filtered.take(store.serviceLimit).toList();
     final cityNames = store.cities.map((c) => c.name).toList();
-    final resultsTitle = store.searchQuery.trim().isNotEmpty
-        ? 'Search results'
+    final resultsTitle = isSearching
+        ? 'Search results (${filtered.length})'
         : (store.selectedCategory == 'all'
             ? 'Popular in ${store.selectedCityName}'
             : store.selectedCategory);
@@ -127,19 +132,37 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
               flex: 3,
               child: TextField(
                 controller: _searchCtrl,
+                focusNode: _searchFocus,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (v) {
+                  _searchFocus.unfocus();
+                  store.setSearchQuery(v);
+                },
                 onChanged: (v) {
                   setState(() {});
                   store.setSearchQuery(v);
                 },
                 decoration: InputDecoration(
                   hintText: 'Search services',
-                  prefixIcon: const Icon(
-                    Icons.search,
-                    size: 18,
-                    color: GumboxColors.muted,
+                  prefixIcon: IconButton(
+                    tooltip: 'Search services',
+                    icon: const Icon(
+                      Icons.search,
+                      size: 18,
+                      color: GumboxColors.leaf,
+                    ),
+                    onPressed: () {
+                      if (_searchCtrl.text.trim().isEmpty) {
+                        _searchFocus.requestFocus();
+                      } else {
+                        _searchFocus.unfocus();
+                        store.setSearchQuery(_searchCtrl.text);
+                      }
+                    },
                   ),
                   suffixIcon: _searchCtrl.text.isNotEmpty
                       ? IconButton(
+                          tooltip: 'Clear search',
                           icon: const Icon(
                             Icons.close,
                             size: 18,
@@ -157,24 +180,26 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        // 4-column category grid matching `.categories`
-        GridView.count(
-          crossAxisCount: 4,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 7,
-          mainAxisSpacing: 7,
-          childAspectRatio: 0.96,
-          children: [
-            for (final item in categories)
-              _CategoryTile(
-                item: item,
-                selected: store.selectedCategory == item.category,
-                onTap: () => store.setCategory(item.category),
-              ),
-          ],
-        ),
+        if (!isSearching) ...[
+          const SizedBox(height: 10),
+          // 4-column category grid matching `.categories`
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisSpacing: 7,
+            mainAxisSpacing: 7,
+            childAspectRatio: 0.96,
+            children: [
+              for (final item in categories)
+                _CategoryTile(
+                  item: item,
+                  selected: store.selectedCategory == item.category,
+                  onTap: () => store.setCategory(item.category),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -190,6 +215,8 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
             TextButton(
               onPressed: () {
                 _searchCtrl.clear();
+                _searchFocus.unfocus();
+                setState(() {});
                 store.showAllServices();
               },
               style: TextButton.styleFrom(
@@ -268,7 +295,7 @@ class _CustomerExploreScreenState extends State<CustomerExploreScreen> {
             ),
             const SizedBox(height: 7),
           ],
-          if (filtered.length > store.serviceLimit)
+          if (shown.length < filtered.length)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: GumboxButton(
